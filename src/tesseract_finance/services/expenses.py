@@ -1,11 +1,11 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import Expense
-from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseUpdate
+from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseFilters, ExpenseUpdate
 from tesseract_finance.schemas.pagination import PageParams
 
 
@@ -20,8 +20,23 @@ class ExpenseService:
         await self.session.commit()
         return expense
 
-    async def list(self, page: PageParams) -> tuple[Sequence[Expense], int]:
-        owned = Expense.user_id == self.user_id
+    @staticmethod
+    def _conditions(filters: ExpenseFilters) -> list[ColumnElement[bool]]:
+        conditions: list[ColumnElement[bool]] = []
+        if filters.start_date is not None:
+            conditions.append(Expense.date >= filters.start_date)
+        if filters.end_date is not None:
+            conditions.append(Expense.date <= filters.end_date)
+        if filters.is_planned is not None:
+            conditions.append(Expense.is_planned == filters.is_planned)
+        if filters.currency is not None:
+            conditions.append(Expense.currency == filters.currency)
+        return conditions
+
+    async def list(
+        self, page: PageParams, filters: ExpenseFilters
+    ) -> tuple[Sequence[Expense], int]:
+        owned = and_(Expense.user_id == self.user_id, *self._conditions(filters))
         total = await self.session.scalar(select(func.count()).select_from(Expense).where(owned))
         items = await self.session.scalars(
             select(Expense)
