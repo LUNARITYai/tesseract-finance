@@ -12,7 +12,7 @@ from tesseract_finance.schemas.expenses import (
     ExpenseUpdate,
 )
 from tesseract_finance.schemas.pagination import Page
-from tesseract_finance.services.expenses import ExpenseService
+from tesseract_finance.services.expenses import ExpenseService, UnknownTags
 
 router = APIRouter(prefix="/api/v1/expenses", tags=["expenses"])
 
@@ -30,9 +30,16 @@ def found(expense: Expense | None) -> Expense:
     return expense
 
 
+def unknown_tags() -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown tag_ids")
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_expense(body: ExpenseCreate, service: Service) -> ExpenseRead:
-    return ExpenseRead.model_validate(await service.create(body))
+    try:
+        return ExpenseRead.model_validate(await service.create(body))
+    except UnknownTags:
+        raise unknown_tags() from None
 
 
 @router.get("")
@@ -57,7 +64,10 @@ async def get_expense(expense_id: uuid.UUID, service: Service) -> ExpenseRead:
 async def update_expense(
     expense_id: uuid.UUID, body: ExpenseUpdate, service: Service
 ) -> ExpenseRead:
-    return ExpenseRead.model_validate(found(await service.update(expense_id, body)))
+    try:
+        return ExpenseRead.model_validate(found(await service.update(expense_id, body)))
+    except UnknownTags:
+        raise unknown_tags() from None
 
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)

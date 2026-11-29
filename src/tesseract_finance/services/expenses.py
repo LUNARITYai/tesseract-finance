@@ -4,9 +4,14 @@ from collections.abc import Sequence
 from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tesseract_finance.models import Expense
+from tesseract_finance.models import Expense, Tag
+from tesseract_finance.models.expense import expense_tags
 from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseFilters, ExpenseUpdate
 from tesseract_finance.schemas.pagination import PageParams
+
+
+class UnknownTags(Exception):
+    """A tag id does not exist or belongs to another user."""
 
 
 class ExpenseService:
@@ -15,13 +20,25 @@ class ExpenseService:
         self.user_id = user_id
 
     async def create(self, data: ExpenseCreate) -> Expense:
-        expense = Expense(user_id=self.user_id, **data.model_dump())
+        tags = await self._tags(data.tag_ids)
+        expense = Expense(user_id=self.user_id, tags=tags, **data.model_dump(exclude={"tag_ids"}))
         self.session.add(expense)
         await self.session.commit()
         return expense
 
-    @staticmethod
-    def _conditions(filters: ExpenseFilters) -> list[ColumnElement[bool]]:
+    async def _tags(self, tag_ids: Sequence[uuid.UUID]) -> list[Tag]:
+        wanted = set(tag_ids)
+        if not wanted:
+            return []
+        found = await self.session.scalars(
+            select(Tag).where(Tag.id.in_(wanted), Tag.user_id == self.user_id)
+        )
+        tags = list(found)
+        if len(tags) != len(wanted):
+            raise UnknownTags
+        return tags
+
+    def _conditions(self, filters: ExpenseFilters) -> list[ColumnElement[bool]]:
         conditions: list[ColumnElement[bool]] = []
         if filters.start_date is not None:
             conditions.append(Expense.date >= filters.start_date)
@@ -31,6 +48,14 @@ class ExpenseService:
             conditions.append(Expense.is_planned == filters.is_planned)
         if filters.currency is not None:
             conditions.append(Expense.currency == filters.currency)
+        if filters.tag_id is not None:
+            conditions.append(
+                Expense.id.in_(
+                    select(expense_tags.c.expense_id)
+                    .join(Tag, Tag.id == expense_tags.c.tag_id)
+                    .where(expense_tags.c.tag_id == filters.tag_id, Tag.user_id == self.user_id)
+                )
+            )
         return conditions
 
     async def list(
@@ -44,19 +69,25 @@ class ExpenseService:
             .order_by(Expense.date.desc(), Expense.created_at.desc(), Expense.id.desc())
             .limit(page.limit)
             .offset(page.offset)
+            .execution_options(populate_existing=True)
         )
         return items.all(), total or 0
 
     async def get(self, expense_id: uuid.UUID) -> Expense | None:
         return await self.session.scalar(
-            select(Expense).where(Expense.id == expense_id, Expense.user_id == self.user_id)
+            select(Expense)
+            .where(Expense.id == expense_id, Expense.user_id == self.user_id)
+            .execution_options(populate_existing=True)
         )
 
     async def update(self, expense_id: uuid.UUID, changes: ExpenseUpdate) -> Expense | None:
         expense = await self.get(expense_id)
         if expense is None:
             return None
-        for name, value in changes.model_dump(exclude_unset=True).items():
+        values = changes.model_dump(exclude_unset=True)
+        if "tag_ids" in values:
+            expense.tags = await self._tags(values.pop("tag_ids"))
+        for name, value in values.items():
             setattr(expense, name, value)
         await self.session.commit()
         return expense

@@ -5,6 +5,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from tesseract_finance.schemas.money import Amount
+from tesseract_finance.schemas.tags import TagRef
 
 Currency = Annotated[str, StringConstraints(pattern=r"^[A-Za-z]{3}$", to_upper=True)]
 Description = Annotated[str, Field(max_length=500)]
@@ -19,6 +20,7 @@ class ExpenseCreate(BaseModel):
     description: Description | None = None
     source_url: str | None = None
     is_planned: bool = False
+    tag_ids: list[uuid.UUID] = []
 
 
 class ExpenseUpdate(BaseModel):
@@ -30,10 +32,11 @@ class ExpenseUpdate(BaseModel):
     description: Description | None = None
     source_url: str | None = None
     is_planned: bool | None = None
+    tag_ids: list[uuid.UUID] | None = None
 
     @model_validator(mode="after")
     def reject_null_for_required_columns(self) -> Self:
-        for name in ("amount", "currency", "date", "is_planned"):
+        for name in ("amount", "currency", "date", "is_planned", "tag_ids"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
@@ -49,6 +52,7 @@ class ExpenseRead(BaseModel):
     description: str | None
     source_url: str | None
     is_planned: bool
+    tags: list[TagRef]
     created_at: dt.datetime
     updated_at: dt.datetime
 
@@ -60,3 +64,4 @@ class ExpenseFilters(BaseModel):
     end_date: dt.date | None = None
     is_planned: bool | None = None
     currency: Currency | None = None
+    tag_id: uuid.UUID | None = None
