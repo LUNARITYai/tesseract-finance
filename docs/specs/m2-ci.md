@@ -37,8 +37,7 @@ Every push and pull request is checked automatically: lint, formatting, migratio
 
 ## Tickets
 
-1. **CI workflow: lint and tests.** Add `ci.yml` with uv setup, Ruff, a Postgres 16 service and pytest. Depends on nothing.
-2. **CI: Docker build.** Add a job that builds the `api` target. Depends on 1.
+1. **CI checks every push and pull request** (#12). Ruff, pytest on a Postgres 16 service and the `api` Docker build in one workflow. Blocked by nothing.
 
 ## Open questions
 

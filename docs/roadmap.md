@@ -7,7 +7,8 @@ This file is the source of truth for milestone order and goals. The target syste
 - A milestone spec (`specs/mN-<slug>.md`) has these sections: Goal, Scope / Out of scope, References, Decisions, Acceptance criteria, Tickets, Open questions.
 - Specs are written for the milestone in progress and the next one only.
 - If a milestone spec changes a decision in `spec.md`, the same PR updates `spec.md`.
-- Once a milestone spec is merged, its ticket list becomes GitHub Issues in a GitHub Milestone of the same name. Each issue links to its spec section. Specs carry no checkboxes.
+- Tickets are vertical slices (migration, API and tests together, verifiable on their own), drafted with `/to-tickets`. Blocking edges use GitHub's native "blocked by" relationship.
+- Once a milestone spec is merged, its ticket list becomes GitHub Issues labelled `ready-for-agent` in a GitHub Milestone of the same name. Each issue links to its spec section. Specs carry no checkboxes.
 
 ## v1
 

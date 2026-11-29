@@ -63,12 +63,14 @@ Filters on `GET /expenses`:
 
 ## Tickets
 
-1. **Categories table and Global categories seed.** Model, migration with the partial and `lower(name)` unique indexes, and the seed. Depends on nothing.
-2. **Categories CRUD.** `GET`, `POST`, `PATCH`, `DELETE /categories` with `403`, `404` and `409` rules. Depends on 1.
-3. **Category on Expenses.** `category_id` column and FK (`ON DELETE SET NULL`), create and patch validation, field in the response. Depends on 1.
-4. **Tags tables and CRUD.** `tags` and `expense_tags` models and migration, `/tags` endpoints. Depends on nothing.
-5. **Tags on Expenses.** `tag_ids` on create and patch with replace semantics, `tags` in the response. Depends on 4.
-6. **Expense list filters.** All filters from `spec.md` section 7.3, with `total` counted after filtering. Depends on 3 and 5.
+Each ticket is a vertical slice: migration, API and tests together, verifiable on its own.
+
+1. **Filter expenses by date range, planned status and currency** (#13). Introduces the filtering mechanism. Blocked by nothing.
+2. **Browse Global categories** (#14). Table, seed and `GET /categories`. Blocked by nothing.
+3. **Manage tags** (#15). Tag tables and `/tags` CRUD. Blocked by nothing.
+4. **Manage own categories** (#16). `POST`, `PATCH`, `DELETE /categories` with `403`, `404` and `409` rules. Blocked by 2.
+5. **Categorize expenses and filter by category** (#17). `category_id` on expenses and the `category_id` filter. Blocked by 1 and 4.
+6. **Tag expenses and filter by tag** (#18). `tag_ids` on expenses, `tags` in the response and the `tag_id` filter. Blocked by 1 and 3.
 
 ## Open questions
 
