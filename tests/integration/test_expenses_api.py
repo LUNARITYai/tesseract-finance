@@ -34,6 +34,7 @@ async def test_create_returns_the_expense_with_defaults(api_a: AsyncClient) -> N
         "description": None,
         "source_url": None,
         "is_planned": False,
+        "category_id": None,
         "tags": [],
         "created_at": body["created_at"],
         "updated_at": body["updated_at"],
@@ -84,7 +85,6 @@ async def test_create_stores_amount_as_exact_decimal(
         {"amount": "25.00", "date": "2026-11-23", "currency": "EURO"},
         {"amount": "25.00", "date": "2026-11-23", "currency": "E1R"},
         {"amount": "25.00", "date": "2026-11-23", "description": "x" * 501},
-        {"amount": "25.00", "date": "2026-11-23", "category_id": str(uuid.uuid4())},
     ],
 )
 async def test_create_rejects_invalid_bodies_with_default_422(

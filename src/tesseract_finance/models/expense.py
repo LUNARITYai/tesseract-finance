@@ -42,6 +42,9 @@ class Expense(Timestamps, Base):
     description: Mapped[str | None] = mapped_column(String(500))
     source_url: Mapped[str | None] = mapped_column(Text)
     is_planned: Mapped[bool] = mapped_column(server_default=false())
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )
     tags: Mapped[list[Tag]] = relationship(
         secondary=expense_tags, order_by=(Tag.name, Tag.id), lazy="selectin", passive_deletes=True
     )

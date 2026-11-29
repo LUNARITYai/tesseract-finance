@@ -12,7 +12,11 @@ from tesseract_finance.schemas.expenses import (
     ExpenseUpdate,
 )
 from tesseract_finance.schemas.pagination import Page
-from tesseract_finance.services.expenses import ExpenseService, UnknownTags
+from tesseract_finance.services.expenses import (
+    ExpenseService,
+    UnknownCategoryError,
+    UnknownTags,
+)
 
 router = APIRouter(prefix="/api/v1/expenses", tags=["expenses"])
 
@@ -30,6 +34,10 @@ def found(expense: Expense | None) -> Expense:
     return expense
 
 
+def unknown_category() -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category_id")
+
+
 def unknown_tags() -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown tag_ids")
 
@@ -38,6 +46,8 @@ def unknown_tags() -> HTTPException:
 async def create_expense(body: ExpenseCreate, service: Service) -> ExpenseRead:
     try:
         return ExpenseRead.model_validate(await service.create(body))
+    except UnknownCategoryError:
+        raise unknown_category() from None
     except UnknownTags:
         raise unknown_tags() from None
 
@@ -66,6 +76,8 @@ async def update_expense(
 ) -> ExpenseRead:
     try:
         return ExpenseRead.model_validate(found(await service.update(expense_id, body)))
+    except UnknownCategoryError:
+        raise unknown_category() from None
     except UnknownTags:
         raise unknown_tags() from None
 
