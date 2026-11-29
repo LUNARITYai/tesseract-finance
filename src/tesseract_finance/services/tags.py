@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tesseract_finance.models import Tag
 
 
-class DuplicateTagName(Exception):
+class DuplicateTagNameError(Exception):
     pass
 
 
@@ -55,4 +55,4 @@ class TagService:
             await self.session.commit()
         except IntegrityError as exc:
             await self.session.rollback()
-            raise DuplicateTagName from exc
+            raise DuplicateTagNameError from exc

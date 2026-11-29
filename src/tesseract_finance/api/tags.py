@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from tesseract_finance.deps import CurrentUser, SessionDep
 from tesseract_finance.schemas.tags import TagCreate, TagRead, TagUpdate
-from tesseract_finance.services.tags import DuplicateTagName, TagService
+from tesseract_finance.services.tags import DuplicateTagNameError, TagService
 
 router = APIRouter(prefix="/api/v1/tags", tags=["tags"])
 
@@ -29,7 +29,7 @@ def conflict() -> HTTPException:
 async def create_tag(body: TagCreate, service: Service) -> TagRead:
     try:
         return TagRead.model_validate(await service.create(body.name))
-    except DuplicateTagName:
+    except DuplicateTagNameError:
         raise conflict() from None
 
 
@@ -42,7 +42,7 @@ async def list_tags(service: Service) -> list[TagRead]:
 async def update_tag(tag_id: uuid.UUID, body: TagUpdate, service: Service) -> TagRead:
     try:
         tag = await service.rename(tag_id, body.name)
-    except DuplicateTagName:
+    except DuplicateTagNameError:
         raise conflict() from None
     if tag is None:
         raise not_found()

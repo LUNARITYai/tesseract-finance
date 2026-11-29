@@ -1,22 +1,27 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import Category
-from tesseract_finance.schemas.categories import CategoryCreate, CategoryUpdate
+from tesseract_finance.models.category import visible_to
 
 
-class CategoryNotFoundError(Exception):
+class CategoryError(Exception):
+    """Base of the errors the API maps to HTTP responses."""
+
+
+class CategoryNotFoundError(CategoryError):
     pass
 
 
-class GlobalCategoryError(Exception):
+class GlobalCategoryError(CategoryError):
     pass
 
 
-class CategoryNameTakenError(Exception):
+class CategoryNameTakenError(CategoryError):
     pass
 
 
@@ -26,7 +31,7 @@ class CategoryService:
         self.user_id = user_id
 
     def _visible(self):
-        return or_(Category.user_id.is_(None), Category.user_id == self.user_id)
+        return visible_to(self.user_id)
 
     async def list(self) -> Sequence[Category]:
         result = await self.session.scalars(
@@ -44,11 +49,11 @@ class CategoryService:
         if await self.session.scalar(query.limit(1)) is not None:
             raise CategoryNameTakenError
 
-    async def create(self, data: CategoryCreate) -> Category:
-        await self._ensure_name_free(data.name)
-        category = Category(user_id=self.user_id, name=data.name)
+    async def create(self, name: str) -> Category:
+        await self._ensure_name_free(name)
+        category = Category(user_id=self.user_id, name=name)
         self.session.add(category)
-        await self.session.commit()
+        await self._commit()
         return category
 
     async def _get_writable(self, category_id: uuid.UUID) -> Category:
@@ -61,14 +66,22 @@ class CategoryService:
             raise GlobalCategoryError
         return category
 
-    async def update(self, category_id: uuid.UUID, changes: CategoryUpdate) -> Category:
+    async def update(self, category_id: uuid.UUID, name: str) -> Category:
         category = await self._get_writable(category_id)
-        await self._ensure_name_free(changes.name, exclude_id=category.id)
-        category.name = changes.name
-        await self.session.commit()
+        await self._ensure_name_free(name, exclude_id=category.id)
+        category.name = name
+        await self._commit()
         return category
 
     async def delete(self, category_id: uuid.UUID) -> None:
         category = await self._get_writable(category_id)
         await self.session.delete(category)
         await self.session.commit()
+
+    async def _commit(self) -> None:
+        """The unique indexes decide a race that ``_ensure_name_free`` cannot."""
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise CategoryNameTakenError from exc

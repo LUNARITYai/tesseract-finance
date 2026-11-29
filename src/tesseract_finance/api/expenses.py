@@ -1,4 +1,6 @@
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -15,7 +17,7 @@ from tesseract_finance.schemas.pagination import Page
 from tesseract_finance.services.expenses import (
     ExpenseService,
     UnknownCategoryError,
-    UnknownTags,
+    UnknownTagsError,
 )
 
 router = APIRouter(prefix="/api/v1/expenses", tags=["expenses"])
@@ -34,22 +36,20 @@ def found(expense: Expense | None) -> Expense:
     return expense
 
 
-def unknown_category() -> HTTPException:
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category_id")
-
-
-def unknown_tags() -> HTTPException:
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown tag_ids")
+@contextmanager
+def reject_unknown_references() -> Iterator[None]:
+    try:
+        yield
+    except UnknownCategoryError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category_id") from None
+    except UnknownTagsError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown tag_ids") from None
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_expense(body: ExpenseCreate, service: Service) -> ExpenseRead:
-    try:
+    with reject_unknown_references():
         return ExpenseRead.model_validate(await service.create(body))
-    except UnknownCategoryError:
-        raise unknown_category() from None
-    except UnknownTags:
-        raise unknown_tags() from None
 
 
 @router.get("")
@@ -74,12 +74,8 @@ async def get_expense(expense_id: uuid.UUID, service: Service) -> ExpenseRead:
 async def update_expense(
     expense_id: uuid.UUID, body: ExpenseUpdate, service: Service
 ) -> ExpenseRead:
-    try:
+    with reject_unknown_references():
         return ExpenseRead.model_validate(found(await service.update(expense_id, body)))
-    except UnknownCategoryError:
-        raise unknown_category() from None
-    except UnknownTags:
-        raise unknown_tags() from None
 
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)

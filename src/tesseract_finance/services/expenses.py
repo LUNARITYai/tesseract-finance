@@ -1,10 +1,11 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import Category, Expense, Tag
+from tesseract_finance.models.category import visible_to
 from tesseract_finance.models.expense import expense_tags
 from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseFilters, ExpenseUpdate
 from tesseract_finance.schemas.pagination import PageParams
@@ -14,7 +15,7 @@ class UnknownCategoryError(Exception):
     """The Category does not exist or belongs to another user."""
 
 
-class UnknownTags(Exception):
+class UnknownTagsError(Exception):
     """A tag id does not exist or belongs to another user."""
 
 
@@ -27,23 +28,20 @@ class ExpenseService:
         if category_id is None:
             return
         found = await self.session.scalar(
-            select(Category.id).where(
-                Category.id == category_id,
-                or_(Category.user_id.is_(None), Category.user_id == self.user_id),
-            )
+            select(Category.id).where(Category.id == category_id, visible_to(self.user_id))
         )
         if found is None:
             raise UnknownCategoryError
 
     async def create(self, data: ExpenseCreate) -> Expense:
         await self._ensure_category_visible(data.category_id)
-        tags = await self._tags(data.tag_ids)
+        tags = await self._resolve_tags(data.tag_ids)
         expense = Expense(user_id=self.user_id, tags=tags, **data.model_dump(exclude={"tag_ids"}))
         self.session.add(expense)
         await self.session.commit()
         return expense
 
-    async def _tags(self, tag_ids: Sequence[uuid.UUID]) -> list[Tag]:
+    async def _resolve_tags(self, tag_ids: Sequence[uuid.UUID]) -> list[Tag]:
         wanted = set(tag_ids)
         if not wanted:
             return []
@@ -52,7 +50,7 @@ class ExpenseService:
         )
         tags = list(found)
         if len(tags) != len(wanted):
-            raise UnknownTags
+            raise UnknownTagsError
         return tags
 
     def _conditions(self, filters: ExpenseFilters) -> list[ColumnElement[bool]]:
@@ -88,6 +86,7 @@ class ExpenseService:
             .order_by(Expense.date.desc(), Expense.created_at.desc(), Expense.id.desc())
             .limit(page.limit)
             .offset(page.offset)
+            # Refresh rows already in the session so a re-read after a write is not stale.
             .execution_options(populate_existing=True)
         )
         return items.all(), total or 0
@@ -96,6 +95,8 @@ class ExpenseService:
         return await self.session.scalar(
             select(Expense)
             .where(Expense.id == expense_id, Expense.user_id == self.user_id)
+            # Reload `tags` and columns for an Expense already in the session
+            # (expire_on_commit=False), so PATCH/GET never return stale values.
             .execution_options(populate_existing=True)
         )
 
@@ -106,7 +107,7 @@ class ExpenseService:
         values = changes.model_dump(exclude_unset=True)
         await self._ensure_category_visible(values.get("category_id"))
         if "tag_ids" in values:
-            expense.tags = await self._tags(values.pop("tag_ids"))
+            expense.tags = await self._resolve_tags(values.pop("tag_ids"))
         for name, value in values.items():
             setattr(expense, name, value)
         await self.session.commit()
