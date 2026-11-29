@@ -1,6 +1,6 @@
 # TesseractFinance: Spec v1
 
-Status: draft for review
+Status: accepted (v1 target). Milestone order and progress: [roadmap.md](roadmap.md). Terms: [GLOSSARY.md](../GLOSSARY.md).
 Owner: Krzysztof Oszczapiński (LUNARITY)
 
 ## 1. Purpose
@@ -81,7 +81,7 @@ Conventions:
 |-----------------|---------------|---------------------------|
 | id              | uuid PK       |                           |
 | email           | varchar(320)  | unique, stored lowercase  |
-| password_hash   | varchar       | nullable until M4         |
+| password_hash   | varchar       | nullable until M5         |
 | created_at      | timestamptz   |                           |
 | updated_at      | timestamptz   |                           |
 
@@ -95,7 +95,7 @@ Conventions:
 | created_at | timestamptz  |                                         |
 | updated_at | timestamptz  |                                         |
 
-- Unique `(user_id, name)` for user categories, and a partial unique index on `name WHERE user_id IS NULL` for globals.
+- Names are unique ignoring case: unique `(user_id, lower(name))` for user categories, and a partial unique index on `lower(name) WHERE user_id IS NULL` for globals. A user category may not take a global category's name either (checked in the service, `409`).
 - `is_global` from the draft is dropped. It is derived from `user_id IS NULL`, so storing it would allow contradictions.
 - Global categories are seeded by a migration (e.g. Groceries, Transport, Housing, Health, Entertainment, Music gear, Other) and are read-only through the API.
 
@@ -105,7 +105,7 @@ Conventions:
 |------------|-------------|-----------------------------|
 | id         | uuid PK     |                             |
 | user_id    | uuid FK     | not null                    |
-| name       | varchar(50) | unique per `(user_id, name)`|
+| name       | varchar(50) | unique per `(user_id, lower(name))` |
 | created_at | timestamptz |                             |
 
 ### 6.4 expenses
@@ -160,7 +160,7 @@ Base path: `/api/v1`. JSON in and out. OpenAPI at `/docs`.
 
 ### 7.1 Common rules
 
-- **Auth:** every endpoint except `/auth/*` and `/health` requires a user. Before M4 the user comes from a `get_current_user` dependency that returns a fixed dev user. M4 swaps its implementation for JWT `Authorization: Bearer <token>` without changing the routes.
+- **Auth:** every endpoint except `/auth/*` and `/health` requires a user. Before M5 the user comes from a `get_current_user` dependency that returns a fixed dev user. M5 swaps its implementation for JWT `Authorization: Bearer <token>` without changing the routes.
 - **Ownership:** a resource that belongs to another user returns `404` (not `403`), so the API does not reveal that it exists. Global categories are readable by everyone but return `403` on write.
 - **Status codes:** `200` OK, `201` Created, `202` Accepted, `204` No Content, `400` bad request (e.g. invalid file), `401` missing or invalid token, `403` forbidden, `404` not found, `409` conflict (duplicate name, receipt already confirmed), `413` file too large, `415` unsupported media type, `422` validation error.
 - **Errors** use one shape:
@@ -211,13 +211,13 @@ Expense object:
 ### 7.4 Categories
 
 - `GET /api/v1/categories` → global plus the user's own, each with `"is_global": true|false` (computed).
-- `POST /api/v1/categories` → `201`, `409` on duplicate name for this user.
+- `POST /api/v1/categories` → `201`, `409` if the name equals, ignoring case, a global category or another of the user's categories.
 - `PATCH /api/v1/categories/{id}` → `200`, `403` for global, `404` for missing or foreign.
 - `DELETE /api/v1/categories/{id}` → `204`. Expenses keep existing with `category_id = NULL`.
 
 ### 7.5 Tags
 
-- `GET /api/v1/tags`, `POST /api/v1/tags` (`409` on duplicate), `PATCH /api/v1/tags/{id}`, `DELETE /api/v1/tags/{id}` (removes it from expenses).
+- `GET /api/v1/tags`, `POST /api/v1/tags` (`409` on a duplicate name, ignoring case), `PATCH /api/v1/tags/{id}`, `DELETE /api/v1/tags/{id}` (removes it from expenses).
 
 ### 7.6 Receipts
 
@@ -245,7 +245,7 @@ Expense object:
   Body is an expense create payload. Every field is optional; missing `amount`, `date`, and `currency` are taken from `ocr_metadata`. If `amount` or `date` is still unknown → `422`. Receipt must be `done` (`409` otherwise, including already `confirmed`). Creates the expense, sets `receipts.expense_id` and `status = confirmed` in one transaction.
 - `DELETE /api/v1/receipts/{id}` → `204`, deletes the file and row. Does not delete a linked expense.
 
-### 7.7 Auth (M4)
+### 7.7 Auth (M5)
 
 - `POST /auth/register` `{ "email", "password" }` → `201 { "id", "email" }`, `409` if email exists. Password min 8 chars.
 - `POST /auth/login` `{ "email", "password" }` → `200 { "access_token", "token_type": "bearer", "expires_in": 3600 }`, `401` on bad credentials (same message for unknown email and wrong password).
@@ -324,7 +324,7 @@ All settings come from environment variables via `pydantic-settings`. `.env.exam
 | `MAX_UPLOAD_MB`   | `10`                                                      |
 | `JWT_SECRET`      | (generated locally, never committed)                     |
 | `JWT_TTL_MINUTES` | `60`                                                      |
-| `DEV_USER_EMAIL`  | `dev@example.com` (pre-M4 fixed user)                     |
+| `DEV_USER_EMAIL`  | `dev@example.com` (pre-M5 fixed user)                     |
 
 ## 11. Project layout
 
@@ -391,22 +391,15 @@ One workflow on push and pull request:
 
 No secrets are needed in CI; `JWT_SECRET` is a throwaway value set in the workflow.
 
+This is the v1 target. CI grows with the system: M2 covers steps 1, 2, 3 without Tesseract, 4 and 5 (the migration check runs inside `pytest`), and builds only the `api` target. M4 adds Tesseract, the `ocr` tests and the `worker` target.
+
 ## 15. MCP server (optional, M6)
 
 A TypeScript MCP server in `mcp/` that calls the REST API with a user's token. Tools: `list_expenses`, `add_expense`, `upload_receipt`, `get_receipt`, `confirm_receipt`, `spending_summary` (sum per category and currency over a date range, computed client-side from the list endpoint). Token and base URL come from env vars.
 
 ## 16. Milestones
 
-| Milestone | Scope                                              |
-|-----------|----------------------------------------------------|
-| M1        | Scaffold, expenses CRUD, Alembic, pytest          |
-| M2        | Categories, tags, filters                          |
-| M3        | Receipts upload, worker, Tesseract, confirm        |
-| M4        | Auth (JWT)                                         |
-| M5        | CI                                                 |
-| M6        | MCP server in TypeScript (optional)               |
-
-Tickets are tracked as GitHub Issues, each sized for 30–90 minutes.
+Milestone order, goals and status live in [roadmap.md](roadmap.md), with one spec per milestone in [specs/](specs/). Tickets are tracked as GitHub Issues, each sized for 30–90 minutes.
 
 ## 17. Changes from the first draft
 
