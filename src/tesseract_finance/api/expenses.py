@@ -1,11 +1,16 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from tesseract_finance.deps import CurrentUser, Pagination, SessionDep
 from tesseract_finance.models import Expense
-from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseRead, ExpenseUpdate
+from tesseract_finance.schemas.expenses import (
+    ExpenseCreate,
+    ExpenseFilters,
+    ExpenseRead,
+    ExpenseUpdate,
+)
 from tesseract_finance.schemas.pagination import Page
 from tesseract_finance.services.expenses import ExpenseService
 
@@ -31,8 +36,10 @@ async def create_expense(body: ExpenseCreate, service: Service) -> ExpenseRead:
 
 
 @router.get("")
-async def list_expenses(page: Pagination, service: Service) -> Page[ExpenseRead]:
-    items, total = await service.list(page)
+async def list_expenses(
+    page: Pagination, filters: Annotated[ExpenseFilters, Query()], service: Service
+) -> Page[ExpenseRead]:
+    items, total = await service.list(page, filters)
     return Page[ExpenseRead](
         items=[ExpenseRead.model_validate(item) for item in items],
         total=total,

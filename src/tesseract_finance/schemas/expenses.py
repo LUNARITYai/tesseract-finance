@@ -51,3 +51,12 @@ class ExpenseRead(BaseModel):
     is_planned: bool
     created_at: dt.datetime
     updated_at: dt.datetime
+
+
+class ExpenseFilters(BaseModel):
+    """Query filters for the expense list; every field is optional and they combine with AND."""
+
+    start_date: dt.date | None = None
+    end_date: dt.date | None = None
+    is_planned: bool | None = None
+    currency: Currency | None = None
