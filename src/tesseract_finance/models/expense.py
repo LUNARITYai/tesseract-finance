@@ -23,6 +23,9 @@ class Expense(Timestamps, Base):
     description: Mapped[str | None] = mapped_column(String(500))
     source_url: Mapped[str | None] = mapped_column(Text)
     is_planned: Mapped[bool] = mapped_column(server_default=false())
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )
 
 
 Index("ix_expenses_user_id_date", Expense.user_id, Expense.date.desc())

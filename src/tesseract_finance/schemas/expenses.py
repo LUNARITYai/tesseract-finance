@@ -19,6 +19,7 @@ class ExpenseCreate(BaseModel):
     description: Description | None = None
     source_url: str | None = None
     is_planned: bool = False
+    category_id: uuid.UUID | None = None
 
 
 class ExpenseUpdate(BaseModel):
@@ -30,6 +31,7 @@ class ExpenseUpdate(BaseModel):
     description: Description | None = None
     source_url: str | None = None
     is_planned: bool | None = None
+    category_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def reject_null_for_required_columns(self) -> Self:
@@ -49,6 +51,7 @@ class ExpenseRead(BaseModel):
     description: str | None
     source_url: str | None
     is_planned: bool
+    category_id: uuid.UUID | None
     created_at: dt.datetime
     updated_at: dt.datetime
 
@@ -60,3 +63,4 @@ class ExpenseFilters(BaseModel):
     end_date: dt.date | None = None
     is_planned: bool | None = None
     currency: Currency | None = None
+    category_id: uuid.UUID | None = None

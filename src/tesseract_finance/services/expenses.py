@@ -1,12 +1,16 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tesseract_finance.models import Expense
+from tesseract_finance.models import Category, Expense
 from tesseract_finance.schemas.expenses import ExpenseCreate, ExpenseFilters, ExpenseUpdate
 from tesseract_finance.schemas.pagination import PageParams
+
+
+class UnknownCategoryError(Exception):
+    """The Category does not exist or belongs to another user."""
 
 
 class ExpenseService:
@@ -14,7 +18,20 @@ class ExpenseService:
         self.session = session
         self.user_id = user_id
 
+    async def _ensure_category_visible(self, category_id: uuid.UUID | None) -> None:
+        if category_id is None:
+            return
+        found = await self.session.scalar(
+            select(Category.id).where(
+                Category.id == category_id,
+                or_(Category.user_id.is_(None), Category.user_id == self.user_id),
+            )
+        )
+        if found is None:
+            raise UnknownCategoryError
+
     async def create(self, data: ExpenseCreate) -> Expense:
+        await self._ensure_category_visible(data.category_id)
         expense = Expense(user_id=self.user_id, **data.model_dump())
         self.session.add(expense)
         await self.session.commit()
@@ -31,6 +48,8 @@ class ExpenseService:
             conditions.append(Expense.is_planned == filters.is_planned)
         if filters.currency is not None:
             conditions.append(Expense.currency == filters.currency)
+        if filters.category_id is not None:
+            conditions.append(Expense.category_id == filters.category_id)
         return conditions
 
     async def list(
@@ -56,7 +75,9 @@ class ExpenseService:
         expense = await self.get(expense_id)
         if expense is None:
             return None
-        for name, value in changes.model_dump(exclude_unset=True).items():
+        values = changes.model_dump(exclude_unset=True)
+        await self._ensure_category_visible(values.get("category_id"))
+        for name, value in values.items():
             setattr(expense, name, value)
         await self.session.commit()
         return expense
