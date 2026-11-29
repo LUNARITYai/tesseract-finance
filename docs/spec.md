@@ -399,7 +399,7 @@ A TypeScript MCP server in `mcp/` that calls the REST API with a user's token. T
 
 ## 16. Milestones
 
-Milestone order, goals and status live in [roadmap.md](roadmap.md), with one spec per milestone in [specs/](specs/). Tickets are tracked as GitHub Issues, each sized for 30–90 minutes.
+Milestone order, goals and status live in [roadmap.md](roadmap.md), with one spec per milestone as a GitHub issue. Tickets are tracked as GitHub Issues, each sized for 30–90 minutes.
 
 ## 17. Changes from the first draft
 
