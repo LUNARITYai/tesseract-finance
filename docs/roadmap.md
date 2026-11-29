@@ -1,21 +1,27 @@
 # Roadmap
 
-This file is the source of truth for milestone order and goals. The target system is described in [spec.md](spec.md). Each milestone gets its own spec in [specs/](specs/) when it is in progress or next. Ticket status lives only in GitHub Issues and Milestones.
+This file is the source of truth for milestone order and goals. The target system is described in [spec.md](spec.md). Each milestone gets its own spec as a GitHub issue when it is in progress or next. Ticket status lives only in GitHub Issues and Milestones.
 
 ## How we work
 
-- A milestone spec (`specs/mN-<slug>.md`) has these sections: Goal, Scope / Out of scope, References, Decisions, Acceptance criteria, Tickets, Open questions.
+We follow the mattpocock-skills flow:
+
+1. `/grill-with-docs`: settle decisions in rounds; resolved terms go to `GLOSSARY.md`, hard-to-reverse trade-offs to `docs/adr/`.
+2. `/to-spec`: the milestone spec is published as a GitHub issue titled `Spec: <milestone>` (Problem Statement, Solution, User Stories, Implementation Decisions, Testing Decisions, Out of Scope, Further Notes).
+3. `/to-tickets`: the spec is split into vertical-slice tickets, published as sub-issues of the spec issue, with GitHub's native "blocked by" edges.
+4. `/tdd`: each ticket is built test-first.
+
+- Spec and ticket issues carry the `ready-for-agent` label and belong to the GitHub Milestone of the same name.
 - Specs are written for the milestone in progress and the next one only.
-- If a milestone spec changes a decision in `spec.md`, the same PR updates `spec.md`.
-- Once a milestone spec is merged, its ticket list becomes GitHub Issues in a GitHub Milestone of the same name. Each issue links to its spec section. Specs carry no checkboxes.
+- If a spec changes a decision in `spec.md`, the PR that implements it updates `spec.md`.
 
 ## v1
 
 | Milestone | Goal | Learning topic | Spec | Status |
 |-----------|------|----------------|------|--------|
 | M1 Expenses | Per-user expense CRUD with pagination | Async FastAPI, SQLAlchemy 2.0, Alembic, pytest on real Postgres | (in `spec.md`) | Done (#1, #2) |
-| M2 CI | Every push and PR runs lint, tests and a Docker build | GitHub Actions, service containers | [m2-ci.md](specs/m2-ci.md) | Next |
-| M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [m3-categories-tags.md](specs/m3-categories-tags.md) | Planned |
+| M2 CI | Every push and PR runs lint, tests and a Docker build | GitHub Actions, service containers | [#20](https://github.com/LUNARITYai/tesseract-finance/issues/20) | Next |
+| M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [#21](https://github.com/LUNARITYai/tesseract-finance/issues/21) | Planned |
 | M4 Receipts & OCR | Upload a receipt photo, get a proposed expense, confirm it | Background jobs (procrastinate), file storage, Tesseract | Not written yet | Planned |
 | M5 Auth | Register, log in, JWT on every endpoint | Password hashing, JWT, dependency swapping | Not written yet | Planned |
 | M6 MCP (optional) | Manage expenses from an MCP client | TypeScript MCP server over a REST API | Not written yet | Planned |
