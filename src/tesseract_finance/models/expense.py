@@ -2,10 +2,29 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import CHAR, CheckConstraint, ForeignKey, Index, Numeric, String, Text, false
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Table,
+    Text,
+    false,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tesseract_finance.models.base import Base, Timestamps
+from tesseract_finance.models.tag import Tag
+
+expense_tags = Table(
+    "expense_tags",
+    Base.metadata,
+    Column("expense_id", ForeignKey("expenses.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
 
 
 class Expense(Timestamps, Base):
@@ -25,6 +44,9 @@ class Expense(Timestamps, Base):
     is_planned: Mapped[bool] = mapped_column(server_default=false())
     category_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL")
+    )
+    tags: Mapped[list[Tag]] = relationship(
+        secondary=expense_tags, order_by=(Tag.name, Tag.id), lazy="selectin", passive_deletes=True
     )
 
 

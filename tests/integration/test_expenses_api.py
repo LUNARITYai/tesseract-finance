@@ -35,6 +35,7 @@ async def test_create_returns_the_expense_with_defaults(api_a: AsyncClient) -> N
         "source_url": None,
         "is_planned": False,
         "category_id": None,
+        "tags": [],
         "created_at": body["created_at"],
         "updated_at": body["updated_at"],
     }
@@ -219,7 +220,8 @@ async def test_patch_change_persists(api_a: AsyncClient) -> None:
         {"amount": "0.00"},
         {"amount": "1.001"},
         {"currency": "PL"},
-        {"tag_ids": []},
+        {"tag_ids": None},
+        {"tag_ids": ["not-a-uuid"]},
     ],
 )
 async def test_patch_rejects_invalid_bodies(api_a: AsyncClient, body: dict) -> None:
