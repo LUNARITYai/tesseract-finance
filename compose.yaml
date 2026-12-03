@@ -24,7 +24,7 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql+psycopg://tf:tf@db:5432/tesseract_finance
-    command: sh -c "alembic upgrade head && uvicorn tesseract_finance.main:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh -c "alembic upgrade heads && uvicorn tesseract_finance.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     volumes:

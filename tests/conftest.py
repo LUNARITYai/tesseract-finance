@@ -34,10 +34,10 @@ def alembic_config() -> Config:
     return cfg
 
 
-def upgrade_head(connection: Connection) -> None:
+def upgrade_heads(connection: Connection) -> None:
     cfg = alembic_config()
     cfg.attributes["connection"] = connection
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
 
 
 async def ensure_database(url: str) -> None:
@@ -59,8 +59,10 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     url = get_settings().database_url
     await ensure_database(url)
     engine = create_async_engine(url)
-    async with engine.begin() as conn:
-        await conn.run_sync(upgrade_head)
+    # connect(), not begin(): some of procrastinate's revisions step outside a transaction, which
+    # Alembic can only do when it opened that transaction itself. It commits what it applies.
+    async with engine.connect() as conn:
+        await conn.run_sync(upgrade_heads)
     yield engine
     await engine.dispose()
 
