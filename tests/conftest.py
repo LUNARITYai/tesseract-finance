@@ -7,16 +7,16 @@ import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 
-import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 
 os.environ.setdefault(
-    "DATABASE_URL", "postgresql+asyncpg://tf:tf@localhost:5434/tesseract_finance_test"
+    "DATABASE_URL", "postgresql+psycopg://tf:tf@localhost:5434/tesseract_finance_test"
 )
 
 from tesseract_finance.config import get_settings
@@ -44,15 +44,14 @@ async def ensure_database(url: str) -> None:
     sa_url = make_url(url)
     name = sa_url.database
     assert name and ("test" in name or "migrate" in name), f"refusing to use {name!r} for tests"
-    admin_dsn = sa_url.set(drivername="postgresql", database="postgres").render_as_string(
-        hide_password=False
-    )
-    conn = await asyncpg.connect(admin_dsn)
+    admin = create_async_engine(sa_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
-        if not await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
-            await conn.execute(f'CREATE DATABASE "{name}"')
+        async with admin.connect() as conn:
+            query = text("SELECT 1 FROM pg_database WHERE datname = :name")
+            if not await conn.scalar(query, {"name": name}):
+                await conn.execute(text(f'CREATE DATABASE "{name}"'))
     finally:
-        await conn.close()
+        await admin.dispose()
 
 
 @pytest.fixture(scope="session")
