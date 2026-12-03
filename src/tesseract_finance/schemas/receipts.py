@@ -27,6 +27,13 @@ class ReceiptAccepted(BaseModel):
     status: ReceiptStatus
 
 
+class ReceiptFilters(BaseModel):
+    """Query filters for the Receipt list; every field is optional and they combine with AND."""
+
+    status: ReceiptStatus | None = None
+    confirmed: bool | None = None
+
+
 class ReceiptRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
