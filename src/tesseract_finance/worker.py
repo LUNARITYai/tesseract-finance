@@ -2,7 +2,10 @@
 them). Its tables are built by Alembic, together with ours.
 """
 
+import uuid
+
 from procrastinate import App, PsycopgConnector
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.config import get_settings
 
@@ -16,3 +19,19 @@ def libpq_dsn(database_url: str) -> str:
 
 # Creating the app opens no connection.
 app = App(connector=PsycopgConnector(conninfo=libpq_dsn(get_settings().database_url)))
+
+
+@app.task(name="process_receipt")
+async def process_receipt(receipt_id: str) -> None:
+    raise NotImplementedError("Reading a Receipt arrives with #33")
+
+
+async def defer_process_receipt(session: AsyncSession, receipt_id: uuid.UUID) -> None:
+    """Writes the job in the session's current transaction: it appears when that commits and not
+    otherwise. The job goes through the session's own connection, so ``app`` needs no opening.
+    Failures raise procrastinate's exceptions, not SQLAlchemy's.
+    """
+    connection = await session.connection()
+    raw = await connection.get_raw_connection()
+    job = process_receipt.configure(connection=raw.driver_connection)
+    await job.defer_async(receipt_id=str(receipt_id))  # job arguments must be JSON

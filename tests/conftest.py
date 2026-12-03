@@ -21,9 +21,10 @@ os.environ.setdefault(
 
 from tesseract_finance.config import get_settings
 from tesseract_finance.db import get_session
-from tesseract_finance.deps import get_current_user
+from tesseract_finance.deps import get_current_user, get_storage
 from tesseract_finance.main import create_app
 from tesseract_finance.models import User
+from tesseract_finance.storage import LocalStorage
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -94,12 +95,23 @@ ClientFactory = Callable[..., Awaitable[AsyncClient]]
 
 
 @pytest.fixture
-async def make_client(session: AsyncSession) -> AsyncIterator[ClientFactory]:
+def storage_dir(tmp_path: Path) -> Path:
+    return tmp_path / "receipts"
+
+
+@pytest.fixture
+def storage(storage_dir: Path) -> LocalStorage:
+    return LocalStorage(storage_dir)
+
+
+@pytest.fixture
+async def make_client(session: AsyncSession, storage: LocalStorage) -> AsyncIterator[ClientFactory]:
     clients: list[AsyncClient] = []
 
     async def make(overrides: dict | None = None) -> AsyncClient:
         app = create_app()
         app.dependency_overrides[get_session] = lambda: session
+        app.dependency_overrides[get_storage] = lambda: storage
         app.dependency_overrides.update(overrides or {})
         client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
         clients.append(client)
