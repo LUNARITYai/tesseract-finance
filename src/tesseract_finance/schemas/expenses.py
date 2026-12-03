@@ -56,6 +56,7 @@ class ExpenseRead(BaseModel):
     is_planned: bool
     category_id: uuid.UUID | None
     tags: list[TagRef]
+    receipt_id: uuid.UUID | None
     created_at: dt.datetime
     updated_at: dt.datetime
 

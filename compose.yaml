@@ -23,16 +23,48 @@ services:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: postgresql+asyncpg://tf:tf@db:5432/tesseract_finance
-    command: sh -c "alembic upgrade head && uvicorn tesseract_finance.main:app --host 0.0.0.0 --port 8000 --reload"
+      DATABASE_URL: postgresql+psycopg://tf:tf@db:5432/tesseract_finance
+      STORAGE_DIR: /data/receipts
+    command: sh -c "alembic upgrade heads && uvicorn tesseract_finance.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     volumes:
       - ./src:/app/src
       - ./migrations:/app/migrations
+      - receipts:/data/receipts
     depends_on:
       db:
+        condition: service_healthy
+    # Healthy once uvicorn answers, which is after the migrations the worker also needs.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:8000/health")
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    build:
+      context: .
+      target: worker
+    # A dead worker must come back: it is what picks up its own stalled jobs.
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://tf:tf@db:5432/tesseract_finance
+      STORAGE_DIR: /data/receipts
+    volumes:
+      - ./src:/app/src
+      - receipts:/data/receipts
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:
   pgdata:
+  receipts:

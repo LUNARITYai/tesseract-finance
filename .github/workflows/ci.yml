@@ -31,13 +31,15 @@ jobs:
           --health-timeout 5s
           --health-retries 15
     env:
-      DATABASE_URL: postgresql+asyncpg://tf:tf@localhost:5432/tesseract_finance_test
+      DATABASE_URL: postgresql+psycopg://tf:tf@localhost:5432/tesseract_finance_test
+      REQUIRE_TESSERACT: "1" # the ocr tests fail instead of skipping
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.6"
           enable-cache: true
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-pol
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -54,5 +56,12 @@ jobs:
           context: .
           target: api
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: worker
+          push: false
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker

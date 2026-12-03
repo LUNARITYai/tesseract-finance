@@ -22,14 +22,18 @@ We follow the mattpocock-skills flow:
 | M1 Expenses | Per-user expense CRUD with pagination | Async FastAPI, SQLAlchemy 2.0, Alembic, pytest on real Postgres | (in `spec.md`) | Done (#1, #2) |
 | M2 CI | Every push and PR runs lint, tests and a Docker build | GitHub Actions, service containers | [#20](https://github.com/LUNARITYai/tesseract-finance/issues/20) | Done (#24) |
 | M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [#21](https://github.com/LUNARITYai/tesseract-finance/issues/21) | Done (#25) |
-| M4 Receipts & OCR | Upload a Receipt photo, get an Extraction, confirm it into an Expense | Background jobs (procrastinate), file storage, Tesseract | [#27](https://github.com/LUNARITYai/tesseract-finance/issues/27) | Next |
-| M5 Auth | Register, log in, JWT on every endpoint | Password hashing, JWT, dependency swapping | Not written yet | Planned |
+| M4 Receipts & OCR | Upload a Receipt photo, get an Extraction, confirm it into an Expense | Background jobs (procrastinate), file storage, Tesseract | [#27](https://github.com/LUNARITYai/tesseract-finance/issues/27) | Done |
+| M5 Auth | Register, log in, JWT on every endpoint | Password hashing, JWT, dependency swapping | Not written yet | Next |
 | M6 MCP (optional) | Manage expenses from an MCP client | TypeScript MCP server over a REST API | Not written yet | Planned |
 
 ## Later (not v1, no specs)
 
 - **Cloud storage:** `S3Storage` and `AzureBlobStorage` behind the `Storage` protocol. Teaches cloud SDKs and credentials handling.
 - **LLM extraction:** vendor and line items from `raw_text`. Teaches LLM APIs and structured output.
+- **LLM categorisation:** an LLM suggests a Category and Tags for an Expense; the user accepts or changes them. Teaches LLM classification and evaluating its answers.
+- **PDF uploads:** read PDF invoices and receipts, using the text layer and OCR only for scans. Teaches PDF text extraction.
+- **Email intake:** forward order confirmations and invoices to a dedicated address and Confirm what was found. Needs M5. Teaches inbound email and handling untrusted content.
+- **Bank import:** create Expenses from a bank's CSV export without duplicating ones already recorded. Teaches file parsing and deduplication.
 - **Better OCR preprocessing:** deskew and thresholding with OpenCV. Teaches image processing.
 - **Budgets and reports:** monthly limits and per-category summaries in the API. Teaches aggregation queries.
 - **Recurring expenses:** scheduled creation of expenses. Teaches periodic jobs.

@@ -5,7 +5,7 @@ Owner: Krzysztof Oszczapiński (LUNARITY)
 
 ## 1. Purpose
 
-TesseractFinance is a personal expense-tracking REST API. Users record expenses by hand or upload a photo of a receipt. A background worker runs Tesseract OCR on the photo and proposes an expense, which the user confirms.
+TesseractFinance is a personal expense-tracking REST API. Users record expenses by hand or upload a photo of a receipt. A background worker runs Tesseract OCR on the photo and produces an Extraction (amount, date, currency), which the user checks, corrects and Confirms into an expense.
 
 It is also a backend learning project. Each milestone exercises one backend topic: async FastAPI, SQLAlchemy 2.0, Alembic migrations, background jobs, auth, CI, and later cloud storage and MCP.
 
@@ -13,7 +13,7 @@ It is also a backend learning project. Each milestone exercises one backend topi
 
 - CRUD for expenses, scoped per user.
 - Per-user categories (plus global defaults) and tags, with filtering and pagination.
-- Receipt upload, background OCR, and a confirm step that turns a receipt into an expense.
+- Receipt upload, background OCR, and a Confirm step that turns a receipt into an expense.
 - JWT auth.
 - Reproducible local dev with Docker Compose and CI on GitHub Actions.
 - Test-first development with pytest against a real Postgres.
@@ -23,7 +23,7 @@ It is also a backend learning project. Each milestone exercises one backend topi
 - No frontend. Use the OpenAPI docs (`/docs`), curl, or HTTPie.
 - No multi-currency conversion. `currency` is stored as given and totals are never summed across currencies.
 - No budgets, reports, recurring expenses, or bank imports.
-- No line-item or vendor extraction in v1 (see section 8.4).
+- No line-item or vendor extraction in v1 (see section 8.5).
 - No cloud storage in v1. Receipts go to a local volume.
 - No OAuth, password reset, email verification, or refresh tokens.
 - No horizontal scaling concerns beyond "one API + one worker".
@@ -58,8 +58,8 @@ Docker Compose services:
 
 - Python 3.12 (3.11+ supported), dependency management with `uv` (`pyproject.toml` + `uv.lock`).
 - FastAPI (async), Pydantic v2, `pydantic-settings` for config.
-- PostgreSQL 16, SQLAlchemy 2.0 (async, `asyncpg` driver), Alembic.
-- Job queue: `procrastinate` (Postgres-backed), see section 8.2.
+- PostgreSQL 16, SQLAlchemy 2.0 (async, psycopg 3 driver: [ADR-0001](adr/0001-psycopg-driver-for-transactional-enqueue.md)), Alembic.
+- Job queue: `procrastinate` (Postgres-backed), see section 8.3.
 - OCR: Tesseract via `pytesseract`, image preprocessing with Pillow.
 - Auth: JWT (`pyjwt`), password hashing with `argon2-cffi` (or `pwdlib`).
 - Tooling: Ruff (lint + format), pytest, `pytest-asyncio`, `httpx` `AsyncClient`.
@@ -73,7 +73,7 @@ Conventions:
 - `created_at` / `updated_at` are `timestamptz`, set by the database (`now()`), `updated_at` refreshed on update.
 - Money is `NUMERIC(12,2)` in the database, `Decimal` in Python, and a string in JSON (`"25.00"`), so no float rounding.
 - `currency` is an ISO 4217 code, `CHAR(3)`, uppercase, default `PLN`.
-- Every user-owned row has `user_id`, and every query filters by it.
+- Every user-owned row has `user_id`, and every query filters by it. The one exception is the worker: a job names only a Receipt and acts for no user, so reading it goes by `id` alone.
 
 ### 6.1 users
 
@@ -142,17 +142,19 @@ Primary key `(expense_id, tag_id)`. A tag attached to an expense must belong to 
 |---------------|--------------|---------------------------------------------------------|
 | id            | uuid PK      |                                                         |
 | user_id       | uuid FK      | not null                                                |
-| file_path     | text         | storage key, relative to the storage root               |
-| content_type  | varchar(50)  | `image/png` or `image/jpeg`                             |
-| status        | varchar(20)  | `pending` → `processing` → `done` \| `failed`; `confirmed` after confirm |
+| file_path     | text         | storage key `{user_id}/{receipt_id}.{ext}`, `ext` is `png` or `jpg` |
+| content_type  | varchar(50)  | `image/png` or `image/jpeg`, from the detected format   |
+| status        | varchar(20)  | `pending`, `processing`, `done` or `failed` (`CHECK` constraint) |
 | raw_text      | text         | nullable, Tesseract output                              |
-| ocr_metadata  | jsonb        | nullable, see section 8.3                               |
+| ocr_metadata  | jsonb        | nullable, see section 8.4                               |
 | error         | text         | nullable, last failure reason                           |
-| expense_id    | uuid FK null | set on confirm, `ON DELETE SET NULL`                    |
+| expense_id    | uuid FK null | **unique**, set on Confirm, `ON DELETE SET NULL`        |
 | created_at    | timestamptz  |                                                         |
 | updated_at    | timestamptz  |                                                         |
 
-`status` is a Postgres enum or a `CHECK` constraint.
+- Index on `(user_id, created_at DESC)`.
+- `status` tracks only the reading: `pending → processing → done | failed`, and back to `pending` while a retry is scheduled.
+- There is no `confirmed` status. A receipt is confirmed while `expense_id` is set. It backs at most one expense, and if that expense is deleted the link clears and the receipt can be Confirmed again.
 
 ## 7. REST API
 
@@ -162,12 +164,12 @@ Base path: `/api/v1`. JSON in and out. OpenAPI at `/docs`.
 
 - **Auth:** every endpoint except `/auth/*` and `/health` requires a user. Before M5 the user comes from a `get_current_user` dependency that returns a fixed dev user. M5 swaps its implementation for JWT `Authorization: Bearer <token>` without changing the routes.
 - **Ownership:** a resource that belongs to another user returns `404` (not `403`), so the API does not reveal that it exists. Global categories are readable by everyone but return `403` on write.
-- **Status codes:** `200` OK, `201` Created, `202` Accepted, `204` No Content, `400` bad request (e.g. invalid file), `401` missing or invalid token, `403` forbidden, `404` not found, `409` conflict (duplicate name, receipt already confirmed), `413` file too large, `415` unsupported media type, `422` validation error.
+- **Status codes:** `200` OK, `201` Created, `202` Accepted, `204` No Content, `400` bad request (e.g. invalid file), `401` missing or invalid token, `403` forbidden, `404` not found, `409` conflict (duplicate name, receipt not read yet or already confirmed), `413` file too large, `415` unsupported media type, `422` validation error.
 - **Errors** use one shape:
   ```json
   { "detail": "Expense not found", "code": "not_found" }
   ```
-  `422` keeps FastAPI's default `detail` list.
+  `code` is derived from the status, except where it says more (`image_too_large`). A `422` from request validation keeps FastAPI's default `detail` list. A `422` found later (unknown `category_id` or `tag_ids`, amount or date unknown on Confirm) uses the shape above.
 - **Pagination:** `limit` (default 20, max 100) and `offset` (default 0). List responses:
   ```json
   { "items": [ ... ], "total": 57, "limit": 20, "offset": 0 }
@@ -206,7 +208,9 @@ Expense object:
   Filters: `category_id`, `tag_id`, `is_planned`, `start_date`, `end_date` (inclusive), `currency`.
 - `GET /api/v1/expenses/{id}` → `200` or `404`.
 - `PATCH /api/v1/expenses/{id}` → `200` or `404`. `tag_ids`, when present, replaces the whole tag set.
-- `DELETE /api/v1/expenses/{id}` → `204` or `404`.
+- `DELETE /api/v1/expenses/{id}` → `204` or `404`. A receipt that backed the expense becomes confirmable again.
+
+`receipt_id` is the receipt backing the expense, or `null`. It is read-only and present on create, get, list and patch responses.
 
 ### 7.4 Categories
 
@@ -221,29 +225,42 @@ Expense object:
 
 ### 7.6 Receipts
 
+A receipt of another user is `404` on every endpoint.
+
 - `POST /api/v1/receipts` (multipart, field `file`) → `202`
   ```json
   { "id": "c0ff...", "status": "pending" }
   ```
-  Accepts `image/png` and `image/jpeg` only, checked by content sniffing (Pillow), not only by the header (`415` otherwise). Max size 10 MB (`413`). Stores the file, creates the receipt row, and enqueues the OCR job in the same transaction.
-  (The draft's `POST /expenses/upload-receipt` is renamed, because the upload creates a receipt, not an expense.)
-- `GET /api/v1/receipts/{id}` → `200` receipt object, used for polling:
+  - A file larger than `MAX_UPLOAD_MB` (default 10) → `413`. The request body is cut off while it arrives, once it passes the limit plus 64 KiB for the multipart envelope.
+  - Only PNG and JPEG pass, as detected by Pillow; the client's file name and content type are ignored. Anything else, including HEIC and WebP, → `415`. Multi-frame JPEG (MPO, written by some phones) counts as JPEG.
+  - More pixels than Pillow's decompression-bomb limit (about 89 MP) → `400`, code `image_too_large`.
+  - The file is saved first. Then one transaction inserts the receipt and enqueues the reading job. If that fails, the file is deleted (best effort).
+  - (The draft's `POST /expenses/upload-receipt` is renamed, because the upload creates a receipt, not an expense.)
+- `GET /api/v1/receipts/{id}` → `200` receipt object or `404`, used for polling:
   ```json
   {
     "id": "c0ff...",
     "status": "done",
+    "content_type": "image/jpeg",
     "raw_text": "THOMANN ... SUMA PLN 25,00 ...",
     "ocr_metadata": { ... },
     "error": null,
+    "confirmed": false,
     "expense_id": null,
     "created_at": "...",
     "updated_at": "..."
   }
   ```
-- `GET /api/v1/receipts` → paginated list, filter `status`.
+  `ocr_metadata` is `null` until the receipt is `done`. `confirmed` is computed from `expense_id`.
+- `GET /api/v1/receipts` → paginated list of receipt objects, newest `created_at` first. Filters: `status`, `confirmed` (`true|false`).
 - `POST /api/v1/receipts/{id}/confirm` → `201` expense.
-  Body is an expense create payload. Every field is optional; missing `amount`, `date`, and `currency` are taken from `ocr_metadata`. If `amount` or `date` is still unknown → `422`. Receipt must be `done` (`409` otherwise, including already `confirmed`). Creates the expense, sets `receipts.expense_id` and `status = confirmed` in one transaction.
-- `DELETE /api/v1/receipts/{id}` → `204`, deletes the file and row. Does not delete a linked expense.
+  - The body is the expense create payload with every field optional; it may be omitted.
+  - `amount`, `date` and `currency`: the body value, else the Extraction, else the default (`PLN` for currency, none for the others). An explicit `null` counts as missing. If `amount` or `date` is still unknown → `422`. The date never falls back to the upload day.
+  - `category_id`, `tag_ids`, `description` and `source_url` come from the body only, with the usual create validation.
+  - `is_planned: true` → `422`. The expense is always an ordinary one.
+  - Allowed from `done` and from `failed` (the user types the amount and date). `pending` or `processing` → `409`. Already confirmed → `409`.
+  - Creates the expense and links the receipt in one transaction. The receipt row is locked, so simultaneous Confirms create one expense. The status does not change.
+- `DELETE /api/v1/receipts/{id}` → `204` in any status, or `404`. The row is deleted and committed first, then the file; a failed file deletion is logged and ignored. A linked expense stays, with `receipt_id: null`.
 
 ### 7.7 Auth (M5)
 
@@ -256,28 +273,41 @@ Expense object:
 
 ### 8.1 Flow
 
-1. `api` validates and saves the file, inserts `receipts` (`pending`), and defers job `process_receipt(receipt_id)`.
-2. `worker` picks the job, sets `processing`, loads the image, preprocesses it (grayscale, upscale small images, autocontrast), and runs Tesseract with `lang="pol+eng"`.
-3. The worker stores `raw_text`, runs the extractor (8.3), stores `ocr_metadata`, sets `done`.
-4. On error: retry up to 3 times with backoff. After the last failure, `status = failed` and `error` set.
-5. The client polls `GET /receipts/{id}` until `done` or `failed`, shows the proposal, and calls `/confirm`.
+1. `api` validates and saves the file, inserts `receipts` (`pending`), and defers job `process_receipt(receipt_id)` in the same transaction.
+2. `worker` picks the job, sets `processing` and commits, so that polling sees it.
+3. It loads the image and preprocesses it: apply the EXIF orientation, put a transparent image on white, convert to grayscale, upscale small images (shorter side towards 1000 px, at most 4x and 20 MP), autocontrast. It runs Tesseract with `lang="pol+eng"` and a 60 s timeout.
+4. It stores `raw_text`, runs the extractor, stores `ocr_metadata` (8.4), clears `error`, sets `done`. A photo with no readable text is also `done`, with empty Extraction fields.
+5. The client polls `GET /receipts/{id}` until `done` or `failed`, shows the Extraction, and calls `/confirm`.
 
-### 8.2 Queue choice: procrastinate
+The worker runs with concurrency 1 and deletes successful jobs (`--delete-jobs=successful`), because the every-minute periodic task (8.2) would otherwise add about 1440 rows a day to `procrastinate_jobs`. Failed jobs are kept.
+
+### 8.2 Failures, retries and stalled jobs
+
+- **Receipt deleted** before or during the reading: the job succeeds and does nothing.
+- **Stored file missing or image undecodable:** `failed` with `error` at once, without retries. The job itself succeeds.
+- **Anything else** (Tesseract crash or timeout, database error, worker shutdown cancelling the job) is transient. While a retry is coming the receipt goes back to `pending` with `error`; after the last attempt it is `failed` with `error`. If even that write fails (database down), the status is left as it was, for the sweep below.
+- **Retry:** `RetryStrategy(max_attempts=3, exponential_wait=5)`: the first run and 3 retries, about 5 s, 25 s and 125 s apart.
+- **Stalled jobs:** a periodic task runs every minute and queues again the jobs whose worker has sent no heartbeat for 30 s. It runs inside the worker, so a worker has to be up: Compose restarts a dead one (`restart: unless-stopped`).
+- **Orphaned receipts:** if the job ends without having recorded the outcome (for example, the database was down on the last attempt), the receipt would stay `pending` or `processing`. The same periodic task therefore marks as `failed` ("Reading this Receipt ended without a result") every unfinished receipt that has no `todo` or `doing` job.
+- **Attempt cap:** retrying a stalled job counts an attempt but ignores `max_attempts`. A job that has already used more than 3 attempts is therefore not read again: its receipt is marked `failed` ("Reading this Receipt repeatedly stopped the worker").
+- A `done` or `failed` receipt is final: it is never read again, even if its job is run again.
+
+### 8.3 Queue choice: procrastinate
 
 We use [`procrastinate`](https://procrastinate.readthedocs.io/), a Postgres-backed task queue.
 
 - **No extra infrastructure.** Jobs live in the same Postgres. No Redis or RabbitMQ in Compose.
-- **Transactional enqueue.** The receipt row and its job are written in one transaction, so there is never a job without a receipt or a receipt without a job.
-- **Async-native,** fits FastAPI and asyncpg, and gives retries, a CLI and a job table to inspect for free.
+- **Transactional enqueue.** The receipt row and its job are written in one transaction, so there is never a job without a receipt or a receipt without a job. The upload defers on the session's own psycopg connection ([ADR-0001](adr/0001-psycopg-driver-for-transactional-enqueue.md)). The queue's libpq DSN is `DATABASE_URL` without the `+psycopg` suffix.
+- **Async-native,** fits FastAPI, and gives retries, a CLI and a job table to inspect for free.
 - Internally it uses `SELECT ... FOR UPDATE SKIP LOCKED` plus `LISTEN/NOTIFY`, so the learning value of the hand-rolled option is still visible by reading its schema.
 
 A hand-rolled jobs table was considered. It teaches the locking pattern directly, but means writing retries, backoff, stale-job recovery and a worker loop ourselves, which is a project of its own. It can be a later optional exercise.
 
-Procrastinate's schema is applied through Alembic (a migration that runs its schema SQL), so `alembic upgrade head` is the single way to build the database.
+Procrastinate's tables are built by its own Alembic branch (`procrastinate.contrib.alembic:versions` in `version_locations`), so there are two heads and `alembic upgrade heads` is the single way to build the database. A new revision of ours names our head (`--head 8c32209ca5db@head`). Procrastinate's revisions are irreversible, and `migrations/env.py` hides `procrastinate_*` tables from autogenerate.
 
-### 8.3 `ocr_metadata` (v1)
+### 8.4 `ocr_metadata` (v1)
 
-Tesseract returns text and per-word confidences only. v1 extracts total and date with regex heuristics and does not attempt vendor or line items.
+Tesseract returns text and per-word confidences only. v1 extracts amount, date and currency with regex heuristics and does not attempt vendor or line items.
 
 ```json
 {
@@ -285,32 +315,34 @@ Tesseract returns text and per-word confidences only. v1 extracts total and date
   "engine_version": "5.3.4",
   "languages": "pol+eng",
   "mean_word_confidence": 87.4,
-  "extracted": {
-    "total_amount": "25.00",
+  "extraction": {
+    "amount": "25.00",
     "currency": "PLN",
-    "purchase_date": "2026-11-23"
+    "date": "2026-11-23"
   },
   "extractor_version": 1
 }
 ```
 
-- `mean_word_confidence` is the mean of Tesseract's word confidences (0–100) from `image_to_data`, ignoring `-1` entries. It is OCR quality, not confidence that the extracted fields are right.
-- Any `extracted` field may be `null`.
-- Total heuristics: lines matching keywords such as `SUMA`, `RAZEM`, `TOTAL`, `DO ZAPŁATY` followed by an amount; amounts accept `25,00` and `25.00`; if several matches, take the last one; fallback is the largest amount on the receipt.
-- Date heuristics: `DD-MM-YYYY`, `DD.MM.YYYY`, `YYYY-MM-DD`, ignoring dates in the future.
-- Currency: `PLN`/`zł` → `PLN`, `EUR`/`€` → `EUR`, `USD`/`$` → `USD`, else `null`.
-- The extractor is a pure function `extract(raw_text) -> Extracted`, unit-tested with fixture texts, no Tesseract needed.
+- `engine_version` comes from Tesseract at run time.
+- `mean_word_confidence` is the mean of Tesseract's word confidences (0–100), ignoring `-1` entries, or `null` if no words were found. It is OCR quality, not confidence that the Extraction is right.
+- Any `extraction` field may be `null`.
+- Amount: only lines with `SUMA`, `RAZEM`, `TOTAL` or `DO ZAPŁATY` (whole words, any case) followed by an amount with two decimals, `25,00` or `25.00`. A line with the word `PTU`, `TAX` or `VAT` is a tax line and is ignored, unless it says the tax is included (`INCL. VAT`, `INCLUDING TAX`, `WITH TAX`, `Z VAT`, `VAT INCLUDED`). The last such line wins, and its rightmost amount. If a later one has a digit or a currency after the keyword but no readable amount (`SUMA PLN 3O,75`), the amount is `null` rather than that of an earlier line. The same goes for a number glued to a digit, or to letters other than a currency code, which is only the tail of a misread one (`3O5,75`). There is no "largest amount" fallback: without such a line the amount is `null`. It is also `null` if that amount is not a valid expense amount, which includes zero, negative values and thousands separators (`1 234,56`).
+- Date: `DD-MM-YYYY`, `DD.MM.YYYY`, `YYYY-MM-DD`. The first valid date in the text that is not later than the upload day (UTC) plus one day.
+- Currency: `PLN`/`zł` → `PLN`, `EUR`/`€` → `EUR`, `USD`/`$` → `USD`, else `null`. If several appear, that is also the order of priority.
+- The extractor is a pure function `extract(raw_text, uploaded_on) -> Extraction`, unit-tested with fixture texts, no Tesseract needed.
+- `extractor_version` is bumped whenever the rules change. Old receipts are never re-extracted automatically.
 
-### 8.4 Later (optional, not v1)
+### 8.5 Later (optional, not v1)
 
 - An LLM step that turns `raw_text` into `vendor_name` and `line_items`, stored under `ocr_metadata.llm` with the model name.
 - Better preprocessing (deskew, thresholding with OpenCV).
 
 ## 9. File storage
 
-- A `Storage` protocol with `save(key, bytes)`, `open(key)`, `delete(key)`.
-- v1: `LocalStorage` writing to `STORAGE_DIR` (`/data/receipts`), a Docker volume shared by `api` and `worker`. Keys are `{user_id}/{receipt_id}.{ext}`; the original filename is never used in the path.
-- Later, as a cloud learning exercise: `S3Storage` (AWS) and `AzureBlobStorage` (Azure), chosen by `STORAGE_BACKEND`. Credentials come from env vars, never from the repo.
+- A `Storage` protocol with async `save(key, data)`, `open(key)`, `delete(key)`. The API gets it as a FastAPI dependency.
+- v1: `LocalStorage` writing under `STORAGE_DIR` (file I/O runs in a thread). The default is `./data/receipts` (git-ignored); Compose sets `/data/receipts`, a named volume shared by `api` and `worker`. Keys are `{user_id}/{receipt_id}.{ext}`; the original filename is never used in the path.
+- Later, as a cloud learning exercise: `S3Storage` (AWS) and `AzureBlobStorage` (Azure), chosen by `STORAGE_BACKEND`. v1 has only `local` and does not read the variable yet. Credentials come from env vars, never from the repo.
 
 ## 10. Configuration
 
@@ -318,9 +350,9 @@ All settings come from environment variables via `pydantic-settings`. `.env.exam
 
 | Variable          | Example                                                   |
 |-------------------|-----------------------------------------------------------|
-| `DATABASE_URL`    | `postgresql+asyncpg://tf:tf@db:5432/tesseract_finance`    |
+| `DATABASE_URL`    | `postgresql+psycopg://tf:tf@db:5432/tesseract_finance`    |
 | `STORAGE_BACKEND` | `local`                                                   |
-| `STORAGE_DIR`     | `/data/receipts`                                          |
+| `STORAGE_DIR`     | `./data/receipts` (default); Compose: `/data/receipts`    |
 | `MAX_UPLOAD_MB`   | `10`                                                      |
 | `JWT_SECRET`      | (generated locally, never committed)                     |
 | `JWT_TTL_MINUTES` | `60`                                                      |
@@ -337,14 +369,15 @@ tesseract-finance/
     main.py            # app factory
     config.py
     db.py              # engine, session dependency
-    deps.py            # get_current_user, pagination
+    deps.py            # get_current_user, storage, pagination
     models/            # SQLAlchemy models
     schemas/           # Pydantic models
     api/               # routers: expenses, categories, tags, receipts, auth
     services/          # business logic, ownership checks
-    ocr/               # tesseract wrapper, extractor
+    ocr/               # OCR engine, extractor, receipt processing
     storage/           # Storage protocol + LocalStorage
     worker.py          # procrastinate app + tasks
+  scripts/             # renders the synthetic receipt fixtures
   tests/
     unit/
     integration/
@@ -358,40 +391,41 @@ tesseract-finance/
 cp .env.example .env
 docker compose up -d db
 uv sync
-uv run alembic upgrade head
+uv run alembic upgrade heads
 uv run fastapi dev src/tesseract_finance/main.py   # or: docker compose up api worker
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-- `docker compose up` starts `db`, `api` (port 8000) and `worker`. `api` runs `alembic upgrade head` on start in dev.
-- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
+- `docker compose up` starts `db`, `api` (port 8000) and `worker`. `api` runs `alembic upgrade heads` on start in dev, and `worker` starts once `api` is healthy.
+- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1 --delete-jobs=successful` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
 
 ## 13. Testing strategy
 
 - **Test-first:** each ticket starts with a failing test that describes the behaviour, then the code.
 - **Real Postgres, no SQLite and no DB mocks.** Tests use a dedicated `tesseract_finance_test` database on the Compose `db` service locally and a Postgres service container in CI. (Testcontainers is an alternative, but Compose keeps local and CI the same and avoids Docker-in-test.)
-- The test session runs `alembic upgrade head` once, so migrations are tested on every run. Each test runs inside a transaction that is rolled back.
+- The test session runs `alembic upgrade heads` once, so migrations are tested on every run. Each test runs inside a transaction that is rolled back.
 - **API tests** use `httpx.AsyncClient` with `ASGITransport` against the app, override `get_current_user`, and cover the ownership rule: every endpoint has a test that user B gets `404` on user A's resource.
 - **Unit tests** for pure logic: extractor, money parsing, pagination.
-- **OCR tests:** the extractor is tested with text fixtures. One integration test runs real Tesseract on a small fixture image and is marked `@pytest.mark.ocr`, skipped when the `tesseract` binary is missing.
-- **Worker tests** call the task function directly with procrastinate's in-memory connector; no running worker needed.
-- **Migration check:** `alembic upgrade head`, `alembic downgrade base`, `alembic upgrade head`, and `alembic check` (no model changes without a migration).
+- **OCR tests:** the extractor is tested with text fixtures. Tests marked `@pytest.mark.ocr` run real Tesseract on synthetic images made by `scripts/make_receipt_fixtures.py` (no real receipt photos in the repo). They are skipped when the `tesseract` binary is missing (the Polish ones also without Polish data), and fail instead when `REQUIRE_TESSERACT=1`.
+- **Receipt processing tests** call the processing function directly with the test session, a temporary storage and a fake OCR engine.
+- **Worker tests** run the task through procrastinate's in-memory connector; no running worker process needed.
+- **Migration check** (on a separate database): `alembic upgrade heads`, `alembic downgrade 8c32209ca5db@base` (our branch only), `alembic upgrade heads`, and `alembic check` (no model changes without a migration).
 
 ## 14. CI (GitHub Actions)
 
-One workflow on push and pull request:
+One workflow on pull requests and on pushes to `main`, with two jobs.
 
-1. `uv sync --frozen`
-2. `ruff check` and `ruff format --check`
-3. Postgres 16 service container, Tesseract installed via apt.
-4. Migration check (section 13).
-5. `pytest` (including `ocr` tests).
-6. `docker build` for both targets (no push).
+`check`, with a Postgres 16 service container and `REQUIRE_TESSERACT=1`:
 
-No secrets are needed in CI; `JWT_SECRET` is a throwaway value set in the workflow.
+1. Install `tesseract-ocr` and `tesseract-ocr-pol` via apt.
+2. `uv sync --locked`
+3. `ruff check` and `ruff format --check`
+4. `pytest`, which includes the migration check (section 13) and the `ocr` tests.
 
-This is the v1 target. CI grows with the system: M2 covers steps 1, 2, 3 without Tesseract, 4 and 5 (the migration check runs inside `pytest`), and builds only the `api` target. M4 adds Tesseract, the `ocr` tests and the `worker` target.
+`docker`: build both targets, `api` and `worker` (no push).
+
+No secrets are needed in CI. From M5, `JWT_SECRET` is a throwaway value set in the workflow.
 
 ## 15. MCP server (optional, M6)
 
