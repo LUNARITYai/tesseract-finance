@@ -1,0 +1,87 @@
+"""Reads an Extraction off a Receipt's raw text. Pure: the same text and upload date always give
+the same result.
+"""
+
+import datetime as dt
+import re
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict
+
+from tesseract_finance.schemas.money import Amount, parse_amount
+
+# Bump whenever the rules change. Old Receipts are never re-extracted automatically.
+EXTRACTOR_VERSION = 1
+
+_TOTAL_KEYWORD = re.compile(
+    r"(?<![^\W\d_])(?:SUMA|RAZEM|TOTAL|DO\s+ZAPŁATY)(?![^\W\d_])", re.IGNORECASE
+)
+# Two decimals, and not a piece of a date or a percentage. Thousands groups are matched so that
+# "1 234,56" is rejected as a whole instead of being read as "234,56".
+_NUMBER = re.compile(r"(?<!\d)(?<!\d[.,])-?\d+(?:[.,' \u00a0]\d{3})*[.,]\d{2}(?!\d|[.,]\d|\s?%)")
+# DD-MM-YYYY, DD.MM.YYYY or YYYY-MM-DD.
+_DATE = re.compile(
+    r"(?<!\d)(?:(?P<day>\d{2})(?P<sep>[.-])(?P<month>\d{2})(?P=sep)(?P<year>\d{4})"
+    r"|(?P<iso>\d{4}-\d{2}-\d{2}))(?!\d)"
+)
+# In priority order: a Polish receipt may also quote an exchange rate. A code must not be part of
+# a longer word, but may touch digits ("25,00zł").
+_CURRENCIES = (
+    ("PLN", re.compile(r"(?<![^\W\d_])(?:PLN|zł)(?![^\W\d_])", re.IGNORECASE)),
+    ("EUR", re.compile(r"(?<![^\W\d_])EUR(?![^\W\d_])|€", re.IGNORECASE)),
+    ("USD", re.compile(r"(?<![^\W\d_])USD(?![^\W\d_])|\$", re.IGNORECASE)),
+)
+
+
+class Extraction(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    amount: Amount | None
+    currency: str | None
+    date: dt.date | None
+
+
+def extract(raw_text: str, uploaded_on: dt.date) -> Extraction:
+    return Extraction(
+        amount=_amount(raw_text),
+        currency=_currency(raw_text),
+        date=_date(raw_text, uploaded_on),
+    )
+
+
+def _amount(raw_text: str) -> Decimal | None:
+    """The rightmost number after the keyword on the last total line. There is no fallback: a
+    wrong amount is worse than none.
+    """
+    for line in reversed(raw_text.splitlines()):
+        keyword = _TOTAL_KEYWORD.search(line)
+        if keyword is None:
+            continue
+        numbers = _NUMBER.findall(line, keyword.end())
+        if not numbers:
+            continue
+        try:
+            return parse_amount(numbers[-1].replace(",", "."))
+        except ValueError:
+            return None
+    return None
+
+
+def _date(raw_text: str, uploaded_on: dt.date) -> dt.date | None:
+    """The first real date in the text that is not in the future. One day of slack covers
+    time zones.
+    """
+    latest = uploaded_on + dt.timedelta(days=1)
+    for match in _DATE.finditer(raw_text):
+        iso = match["iso"] or f"{match['year']}-{match['month']}-{match['day']}"
+        try:
+            found = dt.date.fromisoformat(iso)
+        except ValueError:
+            continue
+        if found <= latest:
+            return found
+    return None
+
+
+def _currency(raw_text: str) -> str | None:
+    return next((code for code, pattern in _CURRENCIES if pattern.search(raw_text)), None)
