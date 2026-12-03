@@ -24,6 +24,10 @@ class OcrResult:
     word_confidences: list[float]
 
 
+class UndecodableImageError(Exception):
+    """The photo is broken: reading it again cannot help."""
+
+
 class OcrEngine(Protocol):
     name: str
     languages: str
@@ -31,7 +35,9 @@ class OcrEngine(Protocol):
     def version(self) -> str: ...
 
     def read(self, image: bytes) -> OcrResult:
-        """Blocking and CPU-bound: call it in a thread."""
+        """Blocking and CPU-bound: call it in a thread. Raises ``UndecodableImageError`` for a
+        broken photo; anything else it raises may pass on a later try.
+        """
         ...
 
 
@@ -43,8 +49,7 @@ class TesseractEngine:
         return str(pytesseract.get_tesseract_version())
 
     def read(self, image: bytes) -> OcrResult:
-        with Image.open(BytesIO(image)) as photo:
-            prepared = _preprocess(photo)
+        prepared = _decode(image)
         # One run for both outputs: the plain text and a table with a confidence per box.
         text, table = pytesseract.run_and_get_multiple_output(
             prepared, extensions=["txt", "tsv"], lang=self.languages, timeout=TIMEOUT_SECONDS
@@ -53,6 +58,18 @@ class TesseractEngine:
             text=text.replace("\f", ""),  # Tesseract ends every page with a form feed
             word_confidences=_confidences(table),
         )
+
+
+def _decode(image: bytes) -> Image.Image:
+    # Only decoding is inside the try: a missing or failing Tesseract raises OSError and
+    # RuntimeError too, and must stay retryable.
+    try:
+        with Image.open(BytesIO(image)) as photo:
+            photo.load()
+            return _preprocess(photo)
+    # OSError covers UnidentifiedImageError and truncation; broken chunks raise the others.
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise UndecodableImageError(str(exc)) from exc
 
 
 def _preprocess(photo: Image.Image) -> Image.Image:
