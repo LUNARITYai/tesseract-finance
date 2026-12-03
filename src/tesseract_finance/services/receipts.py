@@ -1,10 +1,13 @@
 import logging
 import uuid
+from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import Receipt, ReceiptStatus
+from tesseract_finance.schemas.pagination import PageParams
+from tesseract_finance.schemas.receipts import ReceiptFilters
 from tesseract_finance.services.images import detect_format
 from tesseract_finance.storage import Storage
 from tesseract_finance.worker import defer_process_receipt
@@ -46,8 +49,48 @@ class ReceiptService:
             select(Receipt).where(Receipt.id == receipt_id, Receipt.user_id == self.user_id)
         )
 
+    def _conditions(self, filters: ReceiptFilters) -> list[ColumnElement[bool]]:
+        conditions: list[ColumnElement[bool]] = []
+        if filters.status is not None:
+            conditions.append(Receipt.status == filters.status)
+        if filters.confirmed is not None:
+            linked = Receipt.expense_id.is_not(None)
+            conditions.append(linked if filters.confirmed else ~linked)
+        return conditions
+
+    async def list(
+        self, page: PageParams, filters: ReceiptFilters
+    ) -> tuple[Sequence[Receipt], int]:
+        owned = and_(Receipt.user_id == self.user_id, *self._conditions(filters))
+        total = await self.session.scalar(select(func.count()).select_from(Receipt).where(owned))
+        items = await self.session.scalars(
+            select(Receipt)
+            .where(owned)
+            .order_by(Receipt.created_at.desc(), Receipt.id.desc())
+            .limit(page.limit)
+            .offset(page.offset)
+            # Refresh rows already in the session so a re-read after a write is not stale.
+            .execution_options(populate_existing=True)
+        )
+        return items.all(), total or 0
+
+    async def delete(self, receipt_id: uuid.UUID) -> bool:
+        key = await self.session.scalar(
+            delete(Receipt)
+            .where(Receipt.id == receipt_id, Receipt.user_id == self.user_id)
+            .returning(Receipt.file_path)
+        )
+        if key is None:
+            return False
+        # The file goes only once the row is gone for good: never a Receipt without its photo.
+        await self.session.commit()
+        await self._discard_file(key)
+        return True
+
     async def _discard_file(self, key: str) -> None:
-        """Best effort: a failure here must not hide the error being handled."""
+        """Best effort: a leftover file is only logged, and never fails the request or hides
+        the error being handled.
+        """
         try:
             await self.storage.delete(key)
         except Exception:
