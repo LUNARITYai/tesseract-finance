@@ -12,7 +12,7 @@ from collections.abc import Callable
 from statistics import fmean
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import UNFINISHED_STATUSES, Receipt, ReceiptStatus
@@ -27,6 +27,7 @@ FinalAttempt = Callable[[BaseException], bool]
 MISSING_IMAGE = "The stored image is missing"
 UNDECODABLE_IMAGE = "The image could not be decoded"
 KEEPS_STOPPING_WORKER = "Reading this Receipt repeatedly stopped the worker"
+ENDED_WITHOUT_RESULT = "Reading this Receipt ended without a result"
 MAX_ERROR_LENGTH = 500
 UNFINISHED = Receipt.status.in_(UNFINISHED_STATUSES)
 
@@ -60,9 +61,14 @@ async def read_receipt(
         raise
 
 
-async def abandon(session: AsyncSession, receipt_id: uuid.UUID) -> None:
+async def unfinished(session: AsyncSession) -> list[uuid.UUID]:
+    """The Receipts still ``pending`` or ``processing``."""
+    return list(await session.scalars(select(Receipt.id).where(UNFINISHED)))
+
+
+async def abandon(session: AsyncSession, receipt_id: uuid.UUID, reason: str) -> None:
     """Gives up on a Receipt without reading it: ``failed``, unless it is already finished."""
-    await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=KEEPS_STOPPING_WORKER)
+    await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=reason)
 
 
 async def _read(

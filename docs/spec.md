@@ -285,9 +285,10 @@ The worker runs with concurrency 1.
 
 - **Receipt deleted** before or during the reading: the job succeeds and does nothing.
 - **Stored file missing or image undecodable:** `failed` with `error` at once, without retries. The job itself succeeds.
-- **Anything else** (Tesseract crash or timeout, database error, worker shutdown cancelling the job) is transient. While a retry is coming the receipt goes back to `pending` with `error`; after the last attempt it is `failed` with `error`. If even that write fails (database down), the status is left as it was.
+- **Anything else** (Tesseract crash or timeout, database error, worker shutdown cancelling the job) is transient. While a retry is coming the receipt goes back to `pending` with `error`; after the last attempt it is `failed` with `error`. If even that write fails (database down), the status is left as it was, for the sweep below.
 - **Retry:** `RetryStrategy(max_attempts=3, exponential_wait=5)`: the first run and 3 retries, about 5 s, 25 s and 125 s apart.
 - **Stalled jobs:** a periodic task runs every minute and queues again the jobs whose worker has sent no heartbeat for 30 s. It runs inside the worker, so a worker has to be up: Compose restarts a dead one (`restart: unless-stopped`).
+- **Orphaned receipts:** if the job ends without having recorded the outcome (for example, the database was down on the last attempt), the receipt would stay `pending` or `processing`. The same periodic task therefore marks as `failed` ("Reading this Receipt ended without a result") every unfinished receipt that has no `todo` or `doing` job.
 - **Attempt cap:** retrying a stalled job counts an attempt but ignores `max_attempts`. A job that has already used more than 3 attempts is therefore not read again: its receipt is marked `failed` ("Reading this Receipt repeatedly stopped the worker").
 - A `done` or `failed` receipt is final: it is never read again, even if its job is run again.
 

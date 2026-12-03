@@ -2,6 +2,7 @@
 them). Its tables are built by Alembic, together with ours.
 """
 
+import logging
 import uuid
 
 from procrastinate import App, JobContext, PsycopgConnector, RetryStrategy
@@ -12,6 +13,8 @@ from tesseract_finance.db import get_sessionmaker
 from tesseract_finance.ocr import processing
 from tesseract_finance.ocr.engine import TesseractEngine
 from tesseract_finance.storage import create_storage
+
+logger = logging.getLogger(__name__)
 
 
 def libpq_dsn(database_url: str) -> str:
@@ -43,7 +46,9 @@ async def process_receipt(context: JobContext, receipt_id: str) -> None:
         # Only retries of a stalled job get past the limit: they ignore the strategy, so a
         # Receipt that kills its worker every time would otherwise be read for ever.
         if context.job.attempts > MAX_ATTEMPTS:
-            await processing.abandon(session, uuid.UUID(receipt_id))
+            await processing.abandon(
+                session, uuid.UUID(receipt_id), processing.KEEPS_STOPPING_WORKER
+            )
             return
         await processing.read_receipt(
             session,
@@ -57,9 +62,32 @@ async def process_receipt(context: JobContext, receipt_id: str) -> None:
 @app.periodic(cron="* * * * *")
 @app.task(name="retry_stalled_jobs", queueing_lock="retry_stalled_jobs", pass_context=True)
 async def retry_stalled_jobs(context: JobContext, timestamp: int) -> None:
-    """procrastinate's recipe: jobs of a worker that stopped heartbeating are queued again."""
+    """procrastinate's recipe: jobs of a worker that stopped heartbeating are queued again.
+    Then the Receipts that no job will read any more are failed.
+    """
     for job in await context.app.job_manager.get_stalled_jobs():
         await context.app.job_manager.retry_job(job)
+    await fail_orphaned_receipts(context.app)
+
+
+async def fail_orphaned_receipts(app: App) -> None:
+    """Fails the unfinished Receipts whose job has ended: it could not record how the reading
+    went, for example because the database was down.
+    """
+    async with get_sessionmaker()() as session:
+        # The Receipts first, then the jobs. A Receipt is saved together with its job, and a job
+        # ends only after writing to its Receipt, so one found here with no live job afterwards
+        # either has its final status by now, which ``abandon`` leaves alone, or never will.
+        receipt_ids = await processing.unfinished(session)
+        if not receipt_ids:
+            return
+        # One query for all statuses: a job moving between two of them cannot slip through.
+        jobs = await app.job_manager.list_jobs_async(task=process_receipt.name)
+        live = {job.task_kwargs["receipt_id"] for job in jobs if job.status in ("todo", "doing")}
+        for receipt_id in receipt_ids:
+            if str(receipt_id) not in live:
+                logger.warning("No job is left to read Receipt %s", receipt_id)
+                await processing.abandon(session, receipt_id, processing.ENDED_WITHOUT_RESULT)
 
 
 async def defer_process_receipt(session: AsyncSession, receipt_id: uuid.UUID) -> None:
