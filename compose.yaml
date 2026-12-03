@@ -50,6 +50,8 @@ services:
     build:
       context: .
       target: worker
+    # A dead worker must come back: it is what picks up its own stalled jobs.
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
