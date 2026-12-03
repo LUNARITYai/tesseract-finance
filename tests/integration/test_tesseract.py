@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import ReceiptStatus, User
 from tesseract_finance.ocr.engine import TesseractEngine
-from tesseract_finance.ocr.processing import process_receipt
+from tesseract_finance.ocr.processing import read_receipt
 from tesseract_finance.storage import LocalStorage
 from tests.conftest import unavailable
 from tests.receipts import add_receipt
@@ -30,11 +30,11 @@ def require_polish() -> None:
 
 @pytest.mark.parametrize("name", ["english.png", "english_sideways.jpg"])
 def test_engine_reads_an_english_receipt(name: str) -> None:
-    result = TesseractEngine().read(fixture(name))
+    reading = TesseractEngine().read(fixture(name))
 
-    assert "CORNER SHOP" in result.text
-    assert "TOTAL USD" in result.text
-    words = [confidence for confidence in result.word_confidences if confidence != -1]
+    assert "CORNER SHOP" in reading.text
+    assert "TOTAL USD" in reading.text
+    words = [confidence for confidence in reading.word_confidences if confidence != -1]
     assert words
     assert all(0 <= confidence <= 100 for confidence in words)
 
@@ -71,7 +71,7 @@ async def test_a_receipt_is_read_into_its_extraction(
         require_polish()
     receipt = await add_receipt(session, storage, user_a, image=fixture(name))
 
-    await process_receipt(session, storage, TesseractEngine(), receipt.id, lambda _: True)
+    await read_receipt(session, storage, TesseractEngine(), receipt.id, lambda _: True)
 
     await session.refresh(receipt)
     assert receipt.status == ReceiptStatus.DONE

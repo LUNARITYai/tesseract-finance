@@ -18,7 +18,7 @@ MAX_UPSCALED_PIXELS = 20_000_000
 
 
 @dataclass(frozen=True)
-class OcrResult:
+class OcrReading:
     text: str
     # As the engine reports them, 0-100. -1 marks a box that is not a word.
     word_confidences: list[float]
@@ -34,7 +34,7 @@ class OcrEngine(Protocol):
 
     def version(self) -> str: ...
 
-    def read(self, image: bytes) -> OcrResult:
+    def read(self, image: bytes) -> OcrReading:
         """Blocking and CPU-bound: call it in a thread. Raises ``UndecodableImageError`` for a
         broken photo; anything else it raises may pass on a later try.
         """
@@ -48,13 +48,13 @@ class TesseractEngine:
     def version(self) -> str:
         return str(pytesseract.get_tesseract_version())
 
-    def read(self, image: bytes) -> OcrResult:
+    def read(self, image: bytes) -> OcrReading:
         prepared = _decode(image)
         # One run for both outputs: the plain text and a table with a confidence per box.
         text, table = pytesseract.run_and_get_multiple_output(
             prepared, extensions=["txt", "tsv"], lang=self.languages, timeout=TIMEOUT_SECONDS
         )
-        return OcrResult(
+        return OcrReading(
             text=text.replace("\f", ""),  # Tesseract ends every page with a form feed
             word_confidences=_confidences(table),
         )

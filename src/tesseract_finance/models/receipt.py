@@ -18,6 +18,10 @@ class ReceiptStatus(StrEnum):
     FAILED = "failed"
 
 
+# The reading is still to finish in these: ``done`` and ``failed`` are final.
+UNFINISHED_STATUSES = (ReceiptStatus.PENDING, ReceiptStatus.PROCESSING)
+
+
 _STATUSES = ", ".join(f"'{status}'" for status in ReceiptStatus)
 
 

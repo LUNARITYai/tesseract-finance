@@ -73,7 +73,7 @@ Conventions:
 - `created_at` / `updated_at` are `timestamptz`, set by the database (`now()`), `updated_at` refreshed on update.
 - Money is `NUMERIC(12,2)` in the database, `Decimal` in Python, and a string in JSON (`"25.00"`), so no float rounding.
 - `currency` is an ISO 4217 code, `CHAR(3)`, uppercase, default `PLN`.
-- Every user-owned row has `user_id`, and every query filters by it.
+- Every user-owned row has `user_id`, and every query filters by it. The one exception is the worker: a job names only a Receipt and acts for no user, so reading it goes by `id` alone.
 
 ### 6.1 users
 

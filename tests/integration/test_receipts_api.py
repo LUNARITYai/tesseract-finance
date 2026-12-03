@@ -3,30 +3,16 @@ import uuid
 from pathlib import Path
 
 import pytest
-from httpx import AsyncClient, Response
+from httpx import AsyncClient
 from procrastinate.exceptions import ConnectorException
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.deps import get_current_user, get_storage
 from tesseract_finance.models import Receipt, User
-from tesseract_finance.storage import LocalStorage
 from tests.conftest import ClientFactory
 from tests.images import image_bytes
-
-URL = "/api/v1/receipts"
-
-
-async def upload(
-    api: AsyncClient, data: bytes, name: str = "photo.png", content_type: str = "image/png"
-) -> Response:
-    return await api.post(URL, files={"file": (name, data, content_type)})
-
-
-def stored_files(storage_dir: Path) -> list[str]:
-    return sorted(
-        str(path.relative_to(storage_dir)) for path in storage_dir.rglob("*") if path.is_file()
-    )
+from tests.receipts import URL, StorageThatCannotDelete, stored_files, upload
 
 
 async def jobs_for(session: AsyncSession, receipt_id: str) -> int:
@@ -97,11 +83,6 @@ async def test_failed_upload_leaves_no_receipt_and_no_file(
 
     assert await session.scalar(select(func.count()).select_from(Receipt)) == 0
     assert stored_files(storage_dir) == []
-
-
-class StorageThatCannotDelete(LocalStorage):
-    async def delete(self, key: str) -> None:
-        raise PermissionError(key)
 
 
 async def test_failing_cleanup_does_not_hide_the_upload_error(

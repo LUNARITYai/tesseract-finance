@@ -11,7 +11,7 @@ from tesseract_finance.config import get_settings
 from tesseract_finance.db import get_sessionmaker
 from tesseract_finance.ocr import processing
 from tesseract_finance.ocr.engine import TesseractEngine
-from tesseract_finance.storage import LocalStorage
+from tesseract_finance.storage import create_storage
 
 
 def libpq_dsn(database_url: str) -> str:
@@ -45,9 +45,9 @@ async def process_receipt(context: JobContext, receipt_id: str) -> None:
         if context.job.attempts > MAX_ATTEMPTS:
             await processing.abandon(session, uuid.UUID(receipt_id))
             return
-        await processing.process_receipt(
+        await processing.read_receipt(
             session,
-            LocalStorage(get_settings().storage_dir),
+            create_storage(get_settings().storage_dir),
             TesseractEngine(),
             uuid.UUID(receipt_id),
             final_attempt,

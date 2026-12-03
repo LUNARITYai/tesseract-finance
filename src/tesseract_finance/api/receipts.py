@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 
@@ -11,7 +11,6 @@ from tesseract_finance.deps import CurrentUser, Pagination, SessionDep, StorageD
 from tesseract_finance.schemas.expenses import ExpenseRead
 from tesseract_finance.schemas.pagination import Page
 from tesseract_finance.schemas.receipts import (
-    MissingFieldsError,
     ReceiptAccepted,
     ReceiptConfirm,
     ReceiptFilters,
@@ -19,6 +18,7 @@ from tesseract_finance.schemas.receipts import (
 )
 from tesseract_finance.services.images import ImageTooLargeError, UnsupportedImageError
 from tesseract_finance.services.receipts import (
+    MissingFieldsError,
     ReceiptAlreadyConfirmedError,
     ReceiptNotReadError,
     ReceiptService,
@@ -34,6 +34,17 @@ def get_receipt_service(
 
 
 Service = Annotated[ReceiptService, Depends(get_receipt_service)]
+T = TypeVar("T")
+
+
+def not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
+
+
+def found(result: T | None) -> T:
+    if result is None:
+        raise not_found()
+    return result
 
 
 async def upload_receipt(file: UploadFile, service: Service) -> ReceiptAccepted:
@@ -77,16 +88,13 @@ async def list_receipts(
 
 @router.get("/{receipt_id}")
 async def get_receipt(receipt_id: uuid.UUID, service: Service) -> ReceiptRead:
-    receipt = await service.get(receipt_id)
-    if receipt is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
-    return ReceiptRead.model_validate(receipt)
+    return ReceiptRead.model_validate(found(await service.get(receipt_id)))
 
 
 @router.delete("/{receipt_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_receipt(receipt_id: uuid.UUID, service: Service) -> Response:
     if not await service.delete(receipt_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
+        raise not_found()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -104,6 +112,4 @@ async def confirm_receipt(
     except MissingFieldsError as error:
         detail = f"Unknown {', '.join(error.names)}: send it in the body"
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
-    if expense is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
-    return ExpenseRead.model_validate(expense)
+    return ExpenseRead.model_validate(found(expense))

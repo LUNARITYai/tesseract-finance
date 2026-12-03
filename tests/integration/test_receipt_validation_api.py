@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tesseract_finance.config import get_settings
 from tesseract_finance.models import Receipt
 from tests.images import image_bytes, png_claiming_size, png_with_oversized_text
-from tests.integration.test_receipts_api import URL, stored_files, upload
+from tests.receipts import URL, stored_files, upload
 
 MB = 1024 * 1024
 
