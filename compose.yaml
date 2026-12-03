@@ -35,6 +35,33 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Healthy once uvicorn answers, which is after the migrations the worker also needs.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:8000/health")
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    build:
+      context: .
+      target: worker
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://tf:tf@db:5432/tesseract_finance
+      STORAGE_DIR: /data/receipts
+    volumes:
+      - ./src:/app/src
+      - receipts:/data/receipts
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:
