@@ -24,4 +24,6 @@ FROM base AS worker
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-pol \
     && rm -rf /var/lib/apt/lists/*
-CMD ["procrastinate", "--app=tesseract_finance.worker.app", "worker", "--concurrency=1"]
+# Successful jobs are deleted: the every-minute periodic task would otherwise pile them up.
+CMD ["procrastinate", "--app=tesseract_finance.worker.app", "worker", "--concurrency=1", \
+     "--delete-jobs=successful"]

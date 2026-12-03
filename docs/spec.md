@@ -279,7 +279,7 @@ A receipt of another user is `404` on every endpoint.
 4. It stores `raw_text`, runs the extractor, stores `ocr_metadata` (8.4), clears `error`, sets `done`. A photo with no readable text is also `done`, with empty Extraction fields.
 5. The client polls `GET /receipts/{id}` until `done` or `failed`, shows the Extraction, and calls `/confirm`.
 
-The worker runs with concurrency 1.
+The worker runs with concurrency 1 and deletes successful jobs (`--delete-jobs=successful`), because the every-minute periodic task (8.2) would otherwise add about 1440 rows a day to `procrastinate_jobs`. Failed jobs are kept.
 
 ### 8.2 Failures, retries and stalled jobs
 
@@ -398,7 +398,7 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 - `docker compose up` starts `db`, `api` (port 8000) and `worker`. `api` runs `alembic upgrade heads` on start in dev, and `worker` starts once `api` is healthy.
-- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
+- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1 --delete-jobs=successful` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
 
 ## 13. Testing strategy
 
