@@ -30,6 +30,10 @@ We follow the mattpocock-skills flow:
 
 - **Cloud storage:** `S3Storage` and `AzureBlobStorage` behind the `Storage` protocol. Teaches cloud SDKs and credentials handling.
 - **LLM extraction:** vendor and line items from `raw_text`. Teaches LLM APIs and structured output.
+- **LLM categorisation:** an LLM suggests a Category and Tags for an Expense; the user accepts or changes them. Teaches LLM classification and evaluating its answers.
+- **PDF uploads:** read PDF invoices and receipts, using the text layer and OCR only for scans. Teaches PDF text extraction.
+- **Email intake:** forward order confirmations and invoices to a dedicated address and Confirm what was found. Needs M5. Teaches inbound email and handling untrusted content.
+- **Bank import:** create Expenses from a bank's CSV export without duplicating ones already recorded. Teaches file parsing and deduplication.
 - **Better OCR preprocessing:** deskew and thresholding with OpenCV. Teaches image processing.
 - **Budgets and reports:** monthly limits and per-category summaries in the API. Teaches aggregation queries.
 - **Recurring expenses:** scheduled creation of expenses. Teaches periodic jobs.
