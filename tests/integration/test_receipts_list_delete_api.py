@@ -208,7 +208,8 @@ async def test_deleting_a_confirmed_receipt_keeps_its_expense(
 
     after = await api_a.get(f"/api/v1/expenses/{expense_id}")
     assert after.status_code == 200
-    assert after.json() == {**before, "updated_at": after.json()["updated_at"]}
+    assert before["receipt_id"] == receipt_id
+    assert after.json() == {**before, "receipt_id": None, "updated_at": after.json()["updated_at"]}
 
 
 async def test_delete_unknown_receipt_is_404(api_a: AsyncClient) -> None:

@@ -4,13 +4,25 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 
 from tesseract_finance.api.errors import ApiError
+from tesseract_finance.api.expenses import reject_unknown_references
 from tesseract_finance.api.upload_limit import UploadLimitRoute, file_too_large
 from tesseract_finance.config import get_settings
 from tesseract_finance.deps import CurrentUser, Pagination, SessionDep, StorageDep
+from tesseract_finance.schemas.expenses import ExpenseRead
 from tesseract_finance.schemas.pagination import Page
-from tesseract_finance.schemas.receipts import ReceiptAccepted, ReceiptFilters, ReceiptRead
+from tesseract_finance.schemas.receipts import (
+    MissingFieldsError,
+    ReceiptAccepted,
+    ReceiptConfirm,
+    ReceiptFilters,
+    ReceiptRead,
+)
 from tesseract_finance.services.images import ImageTooLargeError, UnsupportedImageError
-from tesseract_finance.services.receipts import ReceiptService
+from tesseract_finance.services.receipts import (
+    ReceiptAlreadyConfirmedError,
+    ReceiptNotReadError,
+    ReceiptService,
+)
 
 router = APIRouter(prefix="/api/v1/receipts", tags=["receipts"])
 
@@ -76,3 +88,22 @@ async def delete_receipt(receipt_id: uuid.UUID, service: Service) -> Response:
     if not await service.delete(receipt_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{receipt_id}/confirm", status_code=status.HTTP_201_CREATED)
+async def confirm_receipt(
+    receipt_id: uuid.UUID, service: Service, body: ReceiptConfirm | None = None
+) -> ExpenseRead:
+    try:
+        with reject_unknown_references():
+            expense = await service.confirm(receipt_id, body or ReceiptConfirm())
+    except ReceiptNotReadError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Receipt has not been read yet") from None
+    except ReceiptAlreadyConfirmedError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Receipt is already confirmed") from None
+    except MissingFieldsError as error:
+        detail = f"Unknown {', '.join(error.names)}: send it in the body"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
+    if expense is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Receipt not found")
+    return ExpenseRead.model_validate(expense)
