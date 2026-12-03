@@ -4,8 +4,10 @@ dev database.
 """
 
 import os
+import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 from alembic import command
@@ -27,6 +29,18 @@ from tesseract_finance.models import User
 from tesseract_finance.storage import LocalStorage
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def unavailable(reason: str) -> NoReturn:
+    """Skips an OCR test, except where Tesseract has to be there (CI)."""
+    if os.environ.get("REQUIRE_TESSERACT") == "1":
+        pytest.fail(f"REQUIRE_TESSERACT=1, but {reason}")
+    pytest.skip(reason)
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if item.get_closest_marker("ocr") and shutil.which("tesseract") is None:
+        unavailable("the tesseract binary is missing")
 
 
 def alembic_config() -> Config:

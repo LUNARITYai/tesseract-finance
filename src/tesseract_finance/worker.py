@@ -4,10 +4,14 @@ them). Its tables are built by Alembic, together with ours.
 
 import uuid
 
-from procrastinate import App, PsycopgConnector
+from procrastinate import App, JobContext, PsycopgConnector
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.config import get_settings
+from tesseract_finance.db import get_sessionmaker
+from tesseract_finance.ocr import processing
+from tesseract_finance.ocr.engine import TesseractEngine
+from tesseract_finance.storage import LocalStorage
 
 
 def libpq_dsn(database_url: str) -> str:
@@ -21,9 +25,16 @@ def libpq_dsn(database_url: str) -> str:
 app = App(connector=PsycopgConnector(conninfo=libpq_dsn(get_settings().database_url)))
 
 
-@app.task(name="process_receipt")
-async def process_receipt(receipt_id: str) -> None:
-    raise NotImplementedError("Reading a Receipt arrives with #33")
+@app.task(name="process_receipt", pass_context=True)
+async def process_receipt(context: JobContext, receipt_id: str) -> None:
+    async with get_sessionmaker()() as session:
+        await processing.process_receipt(
+            session,
+            LocalStorage(get_settings().storage_dir),
+            TesseractEngine(),
+            uuid.UUID(receipt_id),
+            final_attempt=lambda _: True,  # the task has no retry strategy
+        )
 
 
 async def defer_process_receipt(session: AsyncSession, receipt_id: uuid.UUID) -> None:
