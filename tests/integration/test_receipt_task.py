@@ -125,6 +125,18 @@ async def test_the_last_attempt_is_still_read(
     assert receipt.status == ReceiptStatus.DONE
 
 
+async def sweep(worker_id: int) -> None:
+    """The periodic task, run by hand as the worker ``worker_id``."""
+    await worker.retry_stalled_jobs.defer_async(timestamp=0)
+    job = await worker.app.job_manager.fetch_job(queues=None, worker_id=worker_id)
+    while job.task_name != "retry_stalled_jobs":
+        job = await worker.app.job_manager.fetch_job(queues=None, worker_id=worker_id)
+    await worker.retry_stalled_jobs(
+        JobContext(app=worker.app, job=job, start_timestamp=0, abort_reason=lambda: None),
+        timestamp=0,
+    )
+
+
 async def test_a_job_of_a_dead_worker_is_run_again(wiring: Wiring) -> None:
     jobs = worker.app.job_manager
     dead, alive = await jobs.register_worker(), await jobs.register_worker()
@@ -133,17 +145,68 @@ async def test_a_job_of_a_dead_worker_is_run_again(wiring: Wiring) -> None:
     running_id = await worker.process_receipt.defer_async(receipt_id="running")
     await jobs.fetch_job(queues=None, worker_id=alive)
     wiring.queue.workers[dead] -= dt.timedelta(minutes=1)  # its last heartbeat
-    await worker.retry_stalled_jobs.defer_async(timestamp=0)
-    sweep = await jobs.fetch_job(queues=None, worker_id=alive)
 
-    await worker.retry_stalled_jobs(
-        JobContext(app=worker.app, job=sweep, start_timestamp=0, abort_reason=lambda: None),
-        timestamp=0,
-    )
+    await sweep(alive)
 
     stalled = wiring.queue.jobs[stalled_id]
     assert (stalled["status"], stalled["attempts"]) == ("todo", 1)
     assert wiring.queue.jobs[running_id]["status"] == "doing"
+
+
+@pytest.mark.parametrize("left_as", [ReceiptStatus.PENDING, ReceiptStatus.PROCESSING])
+@pytest.mark.parametrize("job_ended_as", ["failed", "cancelled", "aborted", "deleted"])
+async def test_a_receipt_whose_job_will_never_run_again_is_failed(
+    session: AsyncSession,
+    wiring: Wiring,
+    receipt: Receipt,
+    left_as: ReceiptStatus,
+    job_ended_as: str,
+) -> None:
+    """As when the database is down just as the last attempt records its failure."""
+    job_id = await worker.process_receipt.defer_async(receipt_id=str(receipt.id))
+    if job_ended_as == "deleted":
+        del wiring.queue.jobs[job_id]
+    else:
+        wiring.queue.jobs[job_id]["status"] = job_ended_as
+    receipt.status = left_as
+    await session.commit()
+
+    await sweep(await worker.app.job_manager.register_worker())
+
+    await session.refresh(receipt)
+    assert receipt.status == ReceiptStatus.FAILED
+    assert receipt.error == "Reading this Receipt ended without a result"
+
+
+@pytest.mark.parametrize("job_status", ["todo", "doing"])
+async def test_a_receipt_still_waiting_for_its_job_is_left_alone(
+    session: AsyncSession, wiring: Wiring, receipt: Receipt, job_status: str
+) -> None:
+    worker_id = await worker.app.job_manager.register_worker()
+    job_id = await worker.process_receipt.defer_async(receipt_id=str(receipt.id))
+    if job_status == "doing":
+        await worker.app.job_manager.fetch_job(queues=None, worker_id=worker_id)
+    assert wiring.queue.jobs[job_id]["status"] == job_status
+
+    await sweep(worker_id)
+
+    await session.refresh(receipt)
+    assert receipt.status == ReceiptStatus.PENDING
+    assert receipt.error is None
+
+
+async def test_a_finished_receipt_needs_no_job(
+    session: AsyncSession, wiring: Wiring, receipt: Receipt
+) -> None:
+    """Successful jobs are deleted from the queue."""
+    receipt.status = ReceiptStatus.DONE
+    await session.commit()
+
+    await sweep(await worker.app.job_manager.register_worker())
+
+    await session.refresh(receipt)
+    assert receipt.status == ReceiptStatus.DONE
+    assert receipt.error is None
 
 
 def test_stalled_jobs_are_looked_for_every_minute() -> None:

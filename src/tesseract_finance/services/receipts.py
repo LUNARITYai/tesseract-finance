@@ -5,9 +5,12 @@ from collections.abc import Sequence
 from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tesseract_finance.models import Expense, Receipt, ReceiptStatus
+from tesseract_finance.models import UNFINISHED_STATUSES, Expense, Receipt, ReceiptStatus
+from tesseract_finance.ocr.extractor import Extraction
+from tesseract_finance.ocr.metadata import OcrMetadata
+from tesseract_finance.schemas.expenses import ExpenseCreate
 from tesseract_finance.schemas.pagination import PageParams
-from tesseract_finance.schemas.receipts import OcrMetadata, ReceiptConfirm, ReceiptFilters
+from tesseract_finance.schemas.receipts import ReceiptConfirm, ReceiptFilters
 from tesseract_finance.services.expenses import ExpenseService
 from tesseract_finance.services.images import detect_format
 from tesseract_finance.storage import Storage
@@ -22,6 +25,25 @@ class ReceiptNotReadError(Exception):
 
 class ReceiptAlreadyConfirmedError(Exception):
     """The Receipt already backs an Expense."""
+
+
+class MissingFieldsError(Exception):
+    """Neither the Confirm body nor the Extraction gives these Expense fields."""
+
+    def __init__(self, names: list[str]) -> None:
+        super().__init__(names)
+        self.names = names
+
+
+def expense_from(body: ReceiptConfirm, extraction: Extraction | None) -> ExpenseCreate:
+    """The Expense a Confirm creates: what the body says, else what the Extraction says."""
+    values = body.model_dump(exclude_none=True)
+    if extraction is not None:
+        values = extraction.model_dump(exclude_none=True) | values
+    missing = [name for name in ("amount", "date") if name not in values]
+    if missing:
+        raise MissingFieldsError(missing)
+    return ExpenseCreate.model_validate(values)
 
 
 class ReceiptService:
@@ -107,14 +129,14 @@ class ReceiptService:
         )
         if receipt is None:
             return None
-        if receipt.status not in (ReceiptStatus.DONE, ReceiptStatus.FAILED):
+        if receipt.status in UNFINISHED_STATUSES:
             raise ReceiptNotReadError
         if receipt.expense_id is not None:
             raise ReceiptAlreadyConfirmedError
         metadata = receipt.ocr_metadata
         extraction = OcrMetadata.model_validate(metadata).extraction if metadata else None
         expenses = ExpenseService(self.session, self.user_id)
-        expense = await expenses.add(body.to_expense(extraction))
+        expense = await expenses.add(expense_from(body, extraction))
         await self.session.flush()  # assigns the id the Receipt links to
         receipt.expense_id = expense.id
         await self.session.commit()

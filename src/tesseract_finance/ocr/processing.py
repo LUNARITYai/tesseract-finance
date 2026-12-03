@@ -1,4 +1,8 @@
-"""Reading one Receipt: the worker's job, free of the job queue."""
+"""Reading one Receipt: the worker's job, free of the job queue.
+
+A job names only a Receipt and acts for no user, so the queries here filter by Receipt id alone.
+It is the one exception to filtering every query by ``user_id``.
+"""
 
 import asyncio
 import datetime as dt
@@ -8,13 +12,13 @@ from collections.abc import Callable
 from statistics import fmean
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tesseract_finance.models import Receipt, ReceiptStatus
-from tesseract_finance.ocr.engine import OcrEngine, OcrResult, UndecodableImageError
+from tesseract_finance.models import UNFINISHED_STATUSES, Receipt, ReceiptStatus
+from tesseract_finance.ocr.engine import OcrEngine, OcrReading, UndecodableImageError
 from tesseract_finance.ocr.extractor import EXTRACTOR_VERSION, extract
-from tesseract_finance.schemas.receipts import OcrMetadata
+from tesseract_finance.ocr.metadata import OcrMetadata
 from tesseract_finance.storage import Storage
 
 # Given what the reading failed with, says whether it will not be tried again.
@@ -23,14 +27,14 @@ FinalAttempt = Callable[[BaseException], bool]
 MISSING_IMAGE = "The stored image is missing"
 UNDECODABLE_IMAGE = "The image could not be decoded"
 KEEPS_STOPPING_WORKER = "Reading this Receipt repeatedly stopped the worker"
+ENDED_WITHOUT_RESULT = "Reading this Receipt ended without a result"
 MAX_ERROR_LENGTH = 500
-# The statuses a reading may still change: ``done`` and ``failed`` are final.
-UNFINISHED = Receipt.status.in_((ReceiptStatus.PENDING, ReceiptStatus.PROCESSING))
+UNFINISHED = Receipt.status.in_(UNFINISHED_STATUSES)
 
 logger = logging.getLogger(__name__)
 
 
-async def process_receipt(
+async def read_receipt(
     session: AsyncSession,
     storage: Storage,
     engine: OcrEngine,
@@ -57,9 +61,14 @@ async def process_receipt(
         raise
 
 
-async def abandon(session: AsyncSession, receipt_id: uuid.UUID) -> None:
+async def unfinished(session: AsyncSession) -> list[uuid.UUID]:
+    """The Receipts still ``pending`` or ``processing``."""
+    return list(await session.scalars(select(Receipt.id).where(UNFINISHED)))
+
+
+async def abandon(session: AsyncSession, receipt_id: uuid.UUID, reason: str) -> None:
     """Gives up on a Receipt without reading it: ``failed``, unless it is already finished."""
-    await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=KEEPS_STOPPING_WORKER)
+    await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=reason)
 
 
 async def _read(
@@ -84,17 +93,17 @@ async def _read(
         await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=MISSING_IMAGE)
         return
     try:
-        result = await asyncio.to_thread(engine.read, image)
+        reading = await asyncio.to_thread(engine.read, image)
     except UndecodableImageError:
         await _write(session, receipt_id, status=ReceiptStatus.FAILED, error=UNDECODABLE_IMAGE)
         return
-    metadata = await asyncio.to_thread(_metadata, engine, result, receipt.created_at)
+    metadata = await asyncio.to_thread(_metadata, engine, reading, receipt.created_at)
 
     await _write(
         session,
         receipt_id,
         status=ReceiptStatus.DONE,
-        raw_text=result.text,
+        raw_text=reading.text,
         ocr_metadata=metadata.model_dump(mode="json"),
         error=None,
     )
@@ -116,13 +125,13 @@ def _describe(error: BaseException) -> str:
     return f"{name}: {message}"[:MAX_ERROR_LENGTH] if message else name
 
 
-def _metadata(engine: OcrEngine, result: OcrResult, uploaded_at: dt.datetime) -> OcrMetadata:
-    confidences = [confidence for confidence in result.word_confidences if confidence != -1]
+def _metadata(engine: OcrEngine, reading: OcrReading, uploaded_at: dt.datetime) -> OcrMetadata:
+    confidences = [confidence for confidence in reading.word_confidences if confidence != -1]
     return OcrMetadata(
         engine=engine.name,
         engine_version=engine.version(),
         languages=engine.languages,
         mean_word_confidence=fmean(confidences) if confidences else None,
-        extraction=extract(result.text, uploaded_at.astimezone(dt.UTC).date()),
+        extraction=extract(reading.text, uploaded_at.astimezone(dt.UTC).date()),
         extractor_version=EXTRACTOR_VERSION,
     )

@@ -18,7 +18,7 @@ MAX_UPSCALED_PIXELS = 20_000_000
 
 
 @dataclass(frozen=True)
-class OcrResult:
+class OcrReading:
     text: str
     # As the engine reports them, 0-100. -1 marks a box that is not a word.
     word_confidences: list[float]
@@ -34,7 +34,7 @@ class OcrEngine(Protocol):
 
     def version(self) -> str: ...
 
-    def read(self, image: bytes) -> OcrResult:
+    def read(self, image: bytes) -> OcrReading:
         """Blocking and CPU-bound: call it in a thread. Raises ``UndecodableImageError`` for a
         broken photo; anything else it raises may pass on a later try.
         """
@@ -48,13 +48,13 @@ class TesseractEngine:
     def version(self) -> str:
         return str(pytesseract.get_tesseract_version())
 
-    def read(self, image: bytes) -> OcrResult:
+    def read(self, image: bytes) -> OcrReading:
         prepared = _decode(image)
         # One run for both outputs: the plain text and a table with a confidence per box.
         text, table = pytesseract.run_and_get_multiple_output(
             prepared, extensions=["txt", "tsv"], lang=self.languages, timeout=TIMEOUT_SECONDS
         )
-        return OcrResult(
+        return OcrReading(
             text=text.replace("\f", ""),  # Tesseract ends every page with a form feed
             word_confidences=_confidences(table),
         )
@@ -74,7 +74,7 @@ def _decode(image: bytes) -> Image.Image:
 
 def _preprocess(photo: Image.Image) -> Image.Image:
     # Orientation first: a phone stores a sideways photo and says so only in EXIF.
-    image = ImageOps.exif_transpose(photo).convert("L")
+    image = _on_white(ImageOps.exif_transpose(photo)).convert("L")
     width, height = image.size
     scale = min(
         MIN_SIDE / min(width, height), MAX_UPSCALE, sqrt(MAX_UPSCALED_PIXELS / (width * height))
@@ -83,6 +83,15 @@ def _preprocess(photo: Image.Image) -> Image.Image:
         size = (round(width * scale), round(height * scale))
         image = image.resize(size, Image.Resampling.LANCZOS)
     return ImageOps.autocontrast(image)
+
+
+def _on_white(image: Image.Image) -> Image.Image:
+    # Grayscale just drops transparency, and see-through pixels are often black underneath,
+    # like the letters.
+    if not image.has_transparency_data:
+        return image
+    paper = Image.new("RGBA", image.size, "white")
+    return Image.alpha_composite(paper, image.convert("RGBA"))
 
 
 def _confidences(table: str) -> list[float]:

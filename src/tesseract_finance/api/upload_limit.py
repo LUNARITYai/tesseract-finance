@@ -7,19 +7,25 @@ handler alone would let a client send any amount of data first.
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from fastapi import HTTPException, Request, Response, status
+from fastapi import Request, Response, status
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
+from tesseract_finance.api.errors import ApiError
 from tesseract_finance.config import get_settings
 
 # Room for the multipart boundaries and part headers around the file.
 _ENVELOPE_BYTES = 64 * 1024
 
 
-def file_too_large() -> HTTPException:
+def file_too_large() -> ApiError:
     limit = get_settings().max_upload_mb
-    return HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"The file is larger than {limit} MB")
+    return ApiError(
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        f"The file is larger than {limit} MB",
+        # Pinned: the status phrase it would be derived from changed in Python 3.13.
+        "request_entity_too_large",
+    )
 
 
 class UploadLimitRoute(APIRoute):

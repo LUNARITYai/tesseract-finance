@@ -11,12 +11,13 @@ from tesseract_finance.db import get_session
 from tesseract_finance.deps import get_current_user
 from tesseract_finance.models import Expense, Receipt, User
 from tests.conftest import ClientFactory, add_user
+from tests.receipts import add_receipt_row
 
 EXPENSES = "/api/v1/expenses"
 EXTRACTION = {"amount": "25.00", "currency": "EUR", "date": "2026-11-23"}
 
 
-async def add_receipt(
+async def add_read_receipt(
     session: AsyncSession,
     user: User,
     status: str = "done",
@@ -25,7 +26,6 @@ async def add_receipt(
     """A Receipt as the worker would leave it, without running one. ``extraction=None`` means
     nothing was read, as on a ``failed`` Receipt.
     """
-    receipt_id = uuid.uuid4()
     metadata = None
     if extraction is not None:
         metadata = {
@@ -36,17 +36,7 @@ async def add_receipt(
             "extraction": extraction,
             "extractor_version": 1,
         }
-    receipt = Receipt(
-        id=receipt_id,
-        user_id=user.id,
-        file_path=f"{user.id}/{receipt_id}.png",
-        content_type="image/png",
-        status=status,
-        ocr_metadata=metadata,
-    )
-    session.add(receipt)
-    await session.commit()
-    return receipt
+    return await add_receipt_row(session, user, status=status, ocr_metadata=metadata)
 
 
 async def confirm(api: AsyncClient, receipt: Receipt, body: dict | None = None) -> Response:
@@ -56,7 +46,7 @@ async def confirm(api: AsyncClient, receipt: Receipt, body: dict | None = None) 
 async def test_confirm_with_an_empty_body_turns_the_extraction_into_an_expense(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
 
     response = await confirm(api_a, receipt, {})
 
@@ -81,7 +71,7 @@ async def confirmed_expense(api: AsyncClient, receipt: Receipt) -> dict:
 async def test_get_list_and_patch_show_the_backing_receipt(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
     url = f"{EXPENSES}/{(await confirmed_expense(api_a, receipt))['id']}"
 
     fetched = (await api_a.get(url)).json()
@@ -108,7 +98,7 @@ async def test_an_expense_without_a_receipt_has_a_null_receipt_id(api_a: AsyncCl
 async def test_deleting_the_expense_makes_the_receipt_confirmable_again(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
     first = await confirmed_expense(api_a, receipt)
     assert (await api_a.delete(f"{EXPENSES}/{first['id']}")).status_code == 204
     # The database cleared the link; the test's session still holds the old one.
@@ -126,7 +116,7 @@ async def test_deleting_the_expense_makes_the_receipt_confirmable_again(
 async def test_confirm_takes_every_field_from_the_body(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
     category = (await api_a.post("/api/v1/categories", json={"name": "Music shop"})).json()
     tag = (await api_a.post("/api/v1/tags", json={"name": "gig"})).json()
     sent = {
@@ -149,7 +139,7 @@ async def test_confirm_takes_every_field_from_the_body(
 async def test_an_explicit_null_counts_as_missing(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
 
     response = await confirm(api_a, receipt, {"amount": None, "currency": None, "date": None})
 
@@ -161,7 +151,7 @@ async def test_an_explicit_null_counts_as_missing(
 async def test_confirm_needs_no_body_at_all(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
 
     response = await confirm(api_a, receipt)
 
@@ -171,7 +161,7 @@ async def test_confirm_needs_no_body_at_all(
 async def test_currency_defaults_to_pln(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a, extraction={**EXTRACTION, "currency": None})
+    receipt = await add_read_receipt(session, user_a, extraction={**EXTRACTION, "currency": None})
 
     response = await confirm(api_a, receipt, {})
 
@@ -182,7 +172,7 @@ async def test_currency_defaults_to_pln(
 async def test_a_failed_receipt_is_confirmed_by_typing_amount_and_date(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a, status="failed", extraction=None)
+    receipt = await add_read_receipt(session, user_a, status="failed", extraction=None)
 
     response = await confirm(api_a, receipt, {"amount": "12.00", "date": "2026-11-01"})
 
@@ -212,7 +202,7 @@ async def test_confirm_without_a_known_amount_or_date_is_422(
     body: dict,
     missing: str,
 ) -> None:
-    receipt = await add_receipt(session, user_a, status=status, extraction=extraction)
+    receipt = await add_read_receipt(session, user_a, status=status, extraction=extraction)
 
     response = await confirm(api_a, receipt, body)
 
@@ -234,7 +224,7 @@ async def test_confirm_without_a_known_amount_or_date_is_422(
 async def test_confirm_rejects_an_invalid_body(
     api_a: AsyncClient, session: AsyncSession, user_a: User, body: dict
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
 
     response = await confirm(api_a, receipt, body)
 
@@ -245,7 +235,7 @@ async def test_confirm_rejects_an_invalid_body(
 async def test_confirm_accepts_is_planned_false(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
 
     response = await confirm(api_a, receipt, {"is_planned": False})
 
@@ -266,7 +256,7 @@ async def test_confirm_with_an_unknown_or_foreign_reference_is_422(
     path: str,
     field: str,
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
     reference = str(uuid.uuid4())
     if owner == "user_b":
         reference = (await api_b.post(path, json={"name": "theirs"})).json()["id"]
@@ -283,7 +273,7 @@ async def test_confirm_with_an_unknown_or_foreign_reference_is_422(
 async def test_confirm_before_the_receipt_is_read_is_409(
     api_a: AsyncClient, session: AsyncSession, user_a: User, status: str
 ) -> None:
-    receipt = await add_receipt(session, user_a, status=status, extraction=None)
+    receipt = await add_read_receipt(session, user_a, status=status, extraction=None)
 
     response = await confirm(api_a, receipt, {"amount": "12.00", "date": "2026-11-01"})
 
@@ -295,7 +285,7 @@ async def test_confirm_before_the_receipt_is_read_is_409(
 async def test_confirming_twice_is_409(
     api_a: AsyncClient, session: AsyncSession, user_a: User
 ) -> None:
-    receipt = await add_receipt(session, user_a)
+    receipt = await add_read_receipt(session, user_a)
     first = await confirmed_expense(api_a, receipt)
 
     response = await confirm(api_a, receipt, {})
@@ -309,7 +299,7 @@ async def test_confirming_twice_is_409(
 async def test_confirm_of_a_receipt_that_is_not_yours_is_404(
     api_a: AsyncClient, api_b: AsyncClient, session: AsyncSession, user_a: User, exists: bool
 ) -> None:
-    receipt = await add_receipt(session, user_a) if exists else Receipt(id=uuid.uuid4())
+    receipt = await add_read_receipt(session, user_a) if exists else Receipt(id=uuid.uuid4())
 
     response = await confirm(api_b, receipt, {})
 
@@ -353,7 +343,7 @@ async def test_simultaneous_confirms_create_only_one_expense(
 
     api = await make_client({get_session: own_session, get_current_user: lambda: committed_user})
     async with AsyncSession(engine, expire_on_commit=False) as session:
-        receipt = await add_receipt(session, committed_user)
+        receipt = await add_read_receipt(session, committed_user)
 
     # Hold the Receipt's row until both requests wait for it, so that they surely overlap.
     async with AsyncSession(engine) as gate:

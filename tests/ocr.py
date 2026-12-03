@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from tesseract_finance.ocr.engine import OcrResult
+from tesseract_finance.ocr.engine import OcrReading
 
 
 class FakeOcrEngine:
@@ -15,15 +15,15 @@ class FakeOcrEngine:
         word_confidences: list[float] | None = None,
         while_reading: Callable[[], None] | None = None,
     ) -> None:
-        self.result = OcrResult(text, word_confidences or [])
+        self.reading = OcrReading(text, word_confidences or [])
         self.while_reading = while_reading
         self.images: list[bytes] = []
 
     def version(self) -> str:
         return "1.2.3"
 
-    def read(self, image: bytes) -> OcrResult:
+    def read(self, image: bytes) -> OcrReading:
         self.images.append(image)
         if self.while_reading:
             self.while_reading()
-        return self.result
+        return self.reading

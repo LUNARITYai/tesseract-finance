@@ -6,8 +6,9 @@ Expense tracking API with receipt OCR (FastAPI, PostgreSQL, Tesseract). Backend 
 Settings come from environment variables or `.env`; see [.env.example](.env.example). The system
 is described in [docs/spec.md](docs/spec.md).
 
-If you have a `.env` from before M4, change `DATABASE_URL` from `postgresql+asyncpg://` to
-`postgresql+psycopg://`.
+If you have a `.env` from before M4, change two settings: `DATABASE_URL` from
+`postgresql+asyncpg://` to `postgresql+psycopg://`, and `STORAGE_DIR` from `/data/receipts` to
+`./data/receipts`. With the old `STORAGE_DIR`, uploads to an API on the host fail.
 
 ### Run
 
@@ -31,12 +32,14 @@ docker compose up -d db
 uv run alembic upgrade heads
 uv run fastapi dev src/tesseract_finance/main.py
 # in a second terminal
-uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1
+uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1 --delete-jobs=successful
 ```
 
 Run the API and the worker on the same side, both on the host or both in Compose, because they
 must see the same stored files. Start both from the repo root: the default `STORAGE_DIR`
 (`./data/receipts`) is relative. Without a worker, uploaded Receipts stay `pending`.
+`--delete-jobs=successful` keeps the every-minute periodic task from filling the job table; the
+Compose worker runs with it too.
 
 ### Test and lint
 

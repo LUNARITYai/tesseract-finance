@@ -73,7 +73,7 @@ Conventions:
 - `created_at` / `updated_at` are `timestamptz`, set by the database (`now()`), `updated_at` refreshed on update.
 - Money is `NUMERIC(12,2)` in the database, `Decimal` in Python, and a string in JSON (`"25.00"`), so no float rounding.
 - `currency` is an ISO 4217 code, `CHAR(3)`, uppercase, default `PLN`.
-- Every user-owned row has `user_id`, and every query filters by it.
+- Every user-owned row has `user_id`, and every query filters by it. The one exception is the worker: a job names only a Receipt and acts for no user, so reading it goes by `id` alone.
 
 ### 6.1 users
 
@@ -275,19 +275,20 @@ A receipt of another user is `404` on every endpoint.
 
 1. `api` validates and saves the file, inserts `receipts` (`pending`), and defers job `process_receipt(receipt_id)` in the same transaction.
 2. `worker` picks the job, sets `processing` and commits, so that polling sees it.
-3. It loads the image and preprocesses it: apply the EXIF orientation, convert to grayscale, upscale small images (shorter side towards 1000 px, at most 4x and 20 MP), autocontrast. It runs Tesseract with `lang="pol+eng"` and a 60 s timeout.
+3. It loads the image and preprocesses it: apply the EXIF orientation, put a transparent image on white, convert to grayscale, upscale small images (shorter side towards 1000 px, at most 4x and 20 MP), autocontrast. It runs Tesseract with `lang="pol+eng"` and a 60 s timeout.
 4. It stores `raw_text`, runs the extractor, stores `ocr_metadata` (8.4), clears `error`, sets `done`. A photo with no readable text is also `done`, with empty Extraction fields.
 5. The client polls `GET /receipts/{id}` until `done` or `failed`, shows the Extraction, and calls `/confirm`.
 
-The worker runs with concurrency 1.
+The worker runs with concurrency 1 and deletes successful jobs (`--delete-jobs=successful`), because the every-minute periodic task (8.2) would otherwise add about 1440 rows a day to `procrastinate_jobs`. Failed jobs are kept.
 
 ### 8.2 Failures, retries and stalled jobs
 
 - **Receipt deleted** before or during the reading: the job succeeds and does nothing.
 - **Stored file missing or image undecodable:** `failed` with `error` at once, without retries. The job itself succeeds.
-- **Anything else** (Tesseract crash or timeout, database error, worker shutdown cancelling the job) is transient. While a retry is coming the receipt goes back to `pending` with `error`; after the last attempt it is `failed` with `error`. If even that write fails (database down), the status is left as it was.
+- **Anything else** (Tesseract crash or timeout, database error, worker shutdown cancelling the job) is transient. While a retry is coming the receipt goes back to `pending` with `error`; after the last attempt it is `failed` with `error`. If even that write fails (database down), the status is left as it was, for the sweep below.
 - **Retry:** `RetryStrategy(max_attempts=3, exponential_wait=5)`: the first run and 3 retries, about 5 s, 25 s and 125 s apart.
 - **Stalled jobs:** a periodic task runs every minute and queues again the jobs whose worker has sent no heartbeat for 30 s. It runs inside the worker, so a worker has to be up: Compose restarts a dead one (`restart: unless-stopped`).
+- **Orphaned receipts:** if the job ends without having recorded the outcome (for example, the database was down on the last attempt), the receipt would stay `pending` or `processing`. The same periodic task therefore marks as `failed` ("Reading this Receipt ended without a result") every unfinished receipt that has no `todo` or `doing` job.
 - **Attempt cap:** retrying a stalled job counts an attempt but ignores `max_attempts`. A job that has already used more than 3 attempts is therefore not read again: its receipt is marked `failed` ("Reading this Receipt repeatedly stopped the worker").
 - A `done` or `failed` receipt is final: it is never read again, even if its job is run again.
 
@@ -326,7 +327,7 @@ Tesseract returns text and per-word confidences only. v1 extracts amount, date a
 - `engine_version` comes from Tesseract at run time.
 - `mean_word_confidence` is the mean of Tesseract's word confidences (0–100), ignoring `-1` entries, or `null` if no words were found. It is OCR quality, not confidence that the Extraction is right.
 - Any `extraction` field may be `null`.
-- Amount: only lines with `SUMA`, `RAZEM`, `TOTAL` or `DO ZAPŁATY` (whole words, any case) followed by an amount with two decimals, `25,00` or `25.00`. The last such line wins, and its rightmost amount. There is no "largest amount" fallback: without such a line the amount is `null`. It is also `null` if that amount is not a valid expense amount, which includes zero, negative values and thousands separators (`1 234,56`).
+- Amount: only lines with `SUMA`, `RAZEM`, `TOTAL` or `DO ZAPŁATY` (whole words, any case) followed by an amount with two decimals, `25,00` or `25.00`. A line with the word `PTU`, `TAX` or `VAT` is a tax line and is ignored, unless it says the tax is included (`INCL. VAT`, `INCLUDING TAX`, `WITH TAX`, `Z VAT`, `VAT INCLUDED`). The last such line wins, and its rightmost amount. If a later one has a digit or a currency after the keyword but no readable amount (`SUMA PLN 3O,75`), the amount is `null` rather than that of an earlier line. The same goes for a number glued to a digit, or to letters other than a currency code, which is only the tail of a misread one (`3O5,75`). There is no "largest amount" fallback: without such a line the amount is `null`. It is also `null` if that amount is not a valid expense amount, which includes zero, negative values and thousands separators (`1 234,56`).
 - Date: `DD-MM-YYYY`, `DD.MM.YYYY`, `YYYY-MM-DD`. The first valid date in the text that is not later than the upload day (UTC) plus one day.
 - Currency: `PLN`/`zł` → `PLN`, `EUR`/`€` → `EUR`, `USD`/`$` → `USD`, else `null`. If several appear, that is also the order of priority.
 - The extractor is a pure function `extract(raw_text, uploaded_on) -> Extraction`, unit-tested with fixture texts, no Tesseract needed.
@@ -397,7 +398,7 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 - `docker compose up` starts `db`, `api` (port 8000) and `worker`. `api` runs `alembic upgrade heads` on start in dev, and `worker` starts once `api` is healthy.
-- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
+- The worker can also run on the host with `uv run procrastinate --app=tesseract_finance.worker.app worker --concurrency=1 --delete-jobs=successful` if Tesseract is installed locally (`brew install tesseract tesseract-lang`).
 
 ## 13. Testing strategy
 
