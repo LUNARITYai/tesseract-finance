@@ -23,3 +23,17 @@ _Avoid_: Default category, system category
 **Tag**:
 A free-form label a user attaches to Expenses across Categories, such as a trip or a project. An Expense can have many Tags, and Tags never partition totals.
 _Avoid_: Label, keyword
+
+### Receipts
+
+**Receipt**:
+A photo of a proof of purchase that the user uploads for the system to read. It is not an Expense, and it backs at most one Expense.
+_Avoid_: Scan, document, invoice, attachment
+
+**Extraction**:
+The amount, date and currency the system read off a Receipt. It is a suggestion only and never counts in totals.
+_Avoid_: Proposal, proposed expense, prediction, OCR result
+
+**Confirm**:
+The user turning a Receipt into a new, ordinary Expense, accepting or correcting its Extraction. A Receipt is confirmed while that Expense exists; if the Expense is deleted, the Receipt can be confirmed again.
+_Avoid_: Approve, accept, convert
