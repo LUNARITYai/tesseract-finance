@@ -9,7 +9,12 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://tf:tf@localhost:5434/tesseract_finance"
     storage_dir: Path = Path("./data/receipts")
+    max_upload_mb: int = 10
     dev_user_email: str = "dev@example.com"
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
 
 @lru_cache
