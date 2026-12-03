@@ -26,6 +26,8 @@ _TAX_INCLUDED = re.compile(
 # Two decimals, and not a piece of a date or a percentage. Thousands groups are matched so that
 # "1 234,56" is rejected as a whole instead of being read as "234,56".
 _NUMBER = re.compile(r"(?<!\d)(?<!\d[.,])-?\d+(?:[.,' \u00a0]\d{3})*[.,]\d{2}(?!\d|[.,]\d|\s?%)")
+# What may touch a number from the left and end in a letter.
+_CURRENCY_PREFIX = re.compile(r"(?<![^\W_])(?:PLN|zł|EUR|USD)$", re.IGNORECASE)
 # DD-MM-YYYY, DD.MM.YYYY or YYYY-MM-DD.
 _DATE = re.compile(
     r"(?<!\d)(?:(?P<day>\d{2})(?P<sep>[.-])(?P<month>\d{2})(?P=sep)(?P<year>\d{4})"
@@ -65,16 +67,29 @@ def _amount(raw_text: str) -> Decimal | None:
         keyword = _TOTAL_KEYWORD.search(line)
         if keyword is None or (_TAX.search(line) and not _TAX_INCLUDED.search(line)):
             continue
-        numbers = _NUMBER.findall(line, keyword.end())
+        rest = line[keyword.end() :]
+        numbers = list(_NUMBER.finditer(rest))
         if not numbers:
-            if _holds_a_figure(line[keyword.end() :]):
+            if _holds_a_figure(rest):
                 return None
             continue
+        if _is_tail_of_a_garble(rest, numbers[-1].start()):
+            return None
         try:
-            return parse_amount(numbers[-1].replace(",", "."))
+            return parse_amount(numbers[-1][0].replace(",", "."))
         except ValueError:
             return None
     return None
+
+
+def _is_tail_of_a_garble(text: str, start: int) -> bool:
+    """Whether the number at ``start`` is only the readable end of a longer one, as ``5,75`` is of
+    ``3O5,75``: what touches it has a digit, or ends in a letter that is not of a currency code.
+    """
+    glued = re.search(r"\S*$", text[:start])[0]
+    if any(character.isdigit() for character in glued):
+        return True
+    return glued[-1:].isalpha() and not _CURRENCY_PREFIX.search(glued)
 
 
 def _holds_a_figure(text: str) -> bool:

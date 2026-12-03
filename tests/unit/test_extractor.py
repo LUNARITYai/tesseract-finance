@@ -112,6 +112,22 @@ def test_amount_is_empty_when_a_later_total_cannot_be_read(unreadable: str) -> N
     assert extract(f"SUMA 5,75\n{unreadable}", UPLOADED_ON).amount is None
 
 
+@pytest.mark.parametrize(
+    "garbled",
+    ["SUMA 3O5,75", "SUMA PLN SO5,75", "SUMA O5,75", "TOTAL 1O.234,56", "SUMA PLN3O5,75"],
+)
+def test_amount_is_empty_rather_than_the_readable_tail_of_a_garbled_number(garbled: str) -> None:
+    assert extract(f"SUMA 230,84\n{garbled}", UPLOADED_ON).amount is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["TOTAL €5.00", "TOTAL $5.00", "SUMA PLN5,00", "SUMA zł5,00", "TOTAL:EUR5.00", "SUMA5,00"],
+)
+def test_amount_may_be_glued_to_a_currency_or_punctuation(line: str) -> None:
+    assert extract(line, UPLOADED_ON).amount == Decimal("5.00")
+
+
 def test_a_later_line_with_a_keyword_but_no_figure_is_passed_over() -> None:
     assert extract("SUMA 25,00\nRAZEM DBAMY O PLANETĘ", UPLOADED_ON).amount == Decimal("25.00")
 
