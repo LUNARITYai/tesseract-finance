@@ -20,9 +20,9 @@ We follow the mattpocock-skills flow:
 | Milestone | Goal | Learning topic | Spec | Status |
 |-----------|------|----------------|------|--------|
 | M1 Expenses | Per-user expense CRUD with pagination | Async FastAPI, SQLAlchemy 2.0, Alembic, pytest on real Postgres | (in `spec.md`) | Done (#1, #2) |
-| M2 CI | Every push and PR runs lint, tests and a Docker build | GitHub Actions, service containers | [#20](https://github.com/LUNARITYai/tesseract-finance/issues/20) | Next |
-| M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [#21](https://github.com/LUNARITYai/tesseract-finance/issues/21) | Planned |
-| M4 Receipts & OCR | Upload a receipt photo, get a proposed expense, confirm it | Background jobs (procrastinate), file storage, Tesseract | Not written yet | Planned |
+| M2 CI | Every push and PR runs lint, tests and a Docker build | GitHub Actions, service containers | [#20](https://github.com/LUNARITYai/tesseract-finance/issues/20) | Done (#24) |
+| M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [#21](https://github.com/LUNARITYai/tesseract-finance/issues/21) | Done (#25) |
+| M4 Receipts & OCR | Upload a receipt photo, get a proposed expense, confirm it | Background jobs (procrastinate), file storage, Tesseract | Not written yet | Next |
 | M5 Auth | Register, log in, JWT on every endpoint | Password hashing, JWT, dependency swapping | Not written yet | Planned |
 | M6 MCP (optional) | Manage expenses from an MCP client | TypeScript MCP server over a REST API | Not written yet | Planned |
 
