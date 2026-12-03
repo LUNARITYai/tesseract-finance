@@ -275,7 +275,7 @@ A receipt of another user is `404` on every endpoint.
 
 1. `api` validates and saves the file, inserts `receipts` (`pending`), and defers job `process_receipt(receipt_id)` in the same transaction.
 2. `worker` picks the job, sets `processing` and commits, so that polling sees it.
-3. It loads the image and preprocesses it: apply the EXIF orientation, convert to grayscale, upscale small images (shorter side towards 1000 px, at most 4x and 20 MP), autocontrast. It runs Tesseract with `lang="pol+eng"` and a 60 s timeout.
+3. It loads the image and preprocesses it: apply the EXIF orientation, put a transparent image on white, convert to grayscale, upscale small images (shorter side towards 1000 px, at most 4x and 20 MP), autocontrast. It runs Tesseract with `lang="pol+eng"` and a 60 s timeout.
 4. It stores `raw_text`, runs the extractor, stores `ocr_metadata` (8.4), clears `error`, sets `done`. A photo with no readable text is also `done`, with empty Extraction fields.
 5. The client polls `GET /receipts/{id}` until `done` or `failed`, shows the Extraction, and calls `/confirm`.
 

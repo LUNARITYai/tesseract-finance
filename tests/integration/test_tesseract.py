@@ -1,9 +1,11 @@
 """Real Tesseract on the synthetic Receipts that ``scripts/make_receipt_fixtures.py`` renders."""
 
+from io import BytesIO
 from pathlib import Path
 
 import pytesseract
 import pytest
+from PIL import Image, ImageOps
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.models import ReceiptStatus, User
@@ -37,6 +39,27 @@ def test_engine_reads_an_english_receipt(name: str) -> None:
     words = [confidence for confidence in reading.word_confidences if confidence != -1]
     assert words
     assert all(0 <= confidence <= 100 for confidence in words)
+
+
+def on_a_transparent_background(name: str, mode: str) -> bytes:
+    """The fixture's letters in opaque black, on pixels that are black too but see-through, as
+    some scanning apps and screenshot tools save a PNG.
+    """
+    ink = ImageOps.invert(Image.open(FIXTURES / name).convert("L"))
+    image = Image.new("RGBA", ink.size, "black")
+    image.putalpha(ink)
+    buffer = BytesIO()
+    image.convert(mode).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+# "LA" is grey with alpha, "PA" would not survive saving: "P" keeps its transparency in a table.
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "P"])
+def test_engine_reads_a_receipt_with_a_transparent_background(mode: str) -> None:
+    reading = TesseractEngine().read(on_a_transparent_background("english.png", mode))
+
+    assert "CORNER SHOP" in reading.text
+    assert "TOTAL USD" in reading.text
 
 
 def test_engine_reads_polish_letters() -> None:
