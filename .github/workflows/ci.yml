@@ -31,7 +31,7 @@ jobs:
           --health-timeout 5s
           --health-retries 15
     env:
-      DATABASE_URL: postgresql+asyncpg://tf:tf@localhost:5432/tesseract_finance_test
+      DATABASE_URL: postgresql+psycopg://tf:tf@localhost:5432/tesseract_finance_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
