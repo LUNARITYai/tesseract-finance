@@ -1,0 +1,3 @@
+# Written by `npm run api:types`.
+openapi.json
+src/app/api/schema.d.ts
