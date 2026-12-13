@@ -9,9 +9,11 @@ import { renderRoute } from '../../testing/render-route';
 /** `/receipts/abc` once the API has answered with `receipt`. */
 async function openReceipt(receipt: Partial<Receipt>) {
   const rendered = await renderRoute('/receipts/abc');
-  rendered.api.expectOne('/api/v1/receipts/abc').flush(aReceipt({ id: 'abc', ...receipt }));
-  // A read Receipt shows the Confirm form, which asks for Categories and Tags.
-  await vi.waitFor(() => answerLookup(rendered.api));
+  const answered = aReceipt({ id: 'abc', ...receipt });
+  rendered.api.expectOne('/api/v1/receipts/abc').flush(answered);
+  // Only a Receipt that can be Confirmed has the form, which asks for Categories and Tags.
+  const read = answered.status === 'done' || answered.status === 'failed';
+  if (read && !answered.expense_id) await vi.waitFor(() => answerLookup(rendered.api));
   await rendered.settle();
   return rendered;
 }
@@ -172,5 +174,52 @@ describe('/receipts/:id while the Receipt is being read', () => {
 
     await wait(10_000);
     api.expectNone(url);
+  });
+});
+
+describe('the photo on /receipts/:id', () => {
+  const photo = (page: HTMLElement) => page.querySelector('img');
+
+  it.each<[string, Partial<Receipt>]>([
+    ['pending', { status: 'pending' }],
+    ['processing', { status: 'processing' }],
+    ['done', { status: 'done' }],
+    ['failed', { status: 'failed' }],
+    ['confirmed', { status: 'done', confirmed: true, expense_id: 'e1' }],
+  ])('is shown for a %s Receipt, linked to full size', async (_, receipt) => {
+    const { page } = await openReceipt(receipt);
+
+    expect(photo(page())?.getAttribute('src')).toBe('/api/v1/receipts/abc/image');
+    expect(photo(page())?.getAttribute('alt')).toBe('Receipt photo');
+    const link = photo(page())?.closest('a');
+    expect(link?.getAttribute('href')).toBe('/api/v1/receipts/abc/image');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(page().textContent).not.toContain('not available');
+  });
+
+  it('is replaced by a message when it cannot be loaded', async () => {
+    const { page, settle } = await openReceipt({ status: 'pending' });
+
+    photo(page())!.dispatchEvent(new Event('error'));
+    await settle();
+
+    expect(photo(page())).toBeNull();
+    expect(page().textContent).toContain('The photo is not available.');
+  });
+
+  it('starts over on another Receipt', async () => {
+    const { api, page, settle } = await openReceipt({ status: 'pending' });
+    photo(page())!.dispatchEvent(new Event('error'));
+    await settle();
+
+    await TestBed.inject(Router).navigateByUrl('/receipts/def');
+    TestBed.tick();
+    expect(photo(page())).toBeNull();
+    expect(page().textContent).not.toContain('not available');
+    api.expectOne('/api/v1/receipts/def').flush(aReceipt({ id: 'def', status: 'pending' }));
+    await settle();
+
+    expect(photo(page())?.getAttribute('src')).toBe('/api/v1/receipts/def/image');
+    expect(page().textContent).not.toContain('not available');
   });
 });

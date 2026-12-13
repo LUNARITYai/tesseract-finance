@@ -1,6 +1,8 @@
+import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +37,14 @@ class MissingFieldsError(Exception):
         self.names = names
 
 
+@dataclass(frozen=True)
+class StoredImage:
+    """A Receipt's photo, as it was uploaded."""
+
+    data: bytes
+    content_type: str
+
+
 def expense_from(body: ReceiptConfirm, extraction: Extraction | None) -> ExpenseCreate:
     """The Expense a Confirm creates: what the body says, else what the Extraction says."""
     values = body.model_dump(exclude_none=True)
@@ -53,7 +63,7 @@ class ReceiptService:
         self.storage = storage
 
     async def upload(self, data: bytes) -> Receipt:
-        image = detect_format(data)
+        image = await asyncio.to_thread(detect_format, data)  # may decode the pixels
         receipt_id = uuid.uuid4()
         receipt = Receipt(
             id=receipt_id,
@@ -79,6 +89,18 @@ class ReceiptService:
         return await self.session.scalar(
             select(Receipt).where(Receipt.id == receipt_id, Receipt.user_id == self.user_id)
         )
+
+    async def image(self, receipt_id: uuid.UUID) -> StoredImage | None:
+        """The stored photo, or ``None`` if there is no such Receipt or its file is missing."""
+        receipt = await self.get(receipt_id)
+        if receipt is None:
+            return None
+        try:
+            data = await self.storage.open(receipt.file_path)
+        except FileNotFoundError:
+            logger.warning("The stored file %s is missing", receipt.file_path)
+            return None
+        return StoredImage(data, receipt.content_type)
 
     def _conditions(self, filters: ReceiptFilters) -> list[ColumnElement[bool]]:
         conditions: list[ColumnElement[bool]] = []

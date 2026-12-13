@@ -59,7 +59,7 @@ async def upload_receipt(file: UploadFile, service: Service) -> ReceiptAccepted:
         ) from None
     except UnsupportedImageError:
         raise HTTPException(
-            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only PNG and JPEG images are accepted"
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only PNG, JPEG and WebP images are accepted"
         ) from None
     return ReceiptAccepted.model_validate(receipt)
 
@@ -89,6 +89,25 @@ async def list_receipts(
 @router.get("/{receipt_id}")
 async def get_receipt(receipt_id: uuid.UUID, service: Service) -> ReceiptRead:
     return ReceiptRead.model_validate(found(await service.get(receipt_id)))
+
+
+@router.get(
+    "/{receipt_id}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def get_receipt_image(receipt_id: uuid.UUID, service: Service) -> Response:
+    image = found(await service.image(receipt_id))
+    return Response(
+        image.data,
+        media_type=image.content_type,
+        # Never anything but that image to the browser, and never kept by a shared cache.
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private",
+        },
+    )
 
 
 @router.delete("/{receipt_id}", status_code=status.HTTP_204_NO_CONTENT)

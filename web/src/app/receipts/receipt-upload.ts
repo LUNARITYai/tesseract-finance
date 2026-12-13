@@ -13,7 +13,7 @@ import { ApiError } from '../shared/api-error';
     <form (submit)="upload($event)">
       <label>
         Receipt photo
-        <input type="file" accept="image/png,image/jpeg" (change)="pick($event)" />
+        <input type="file" accept="image/png,image/jpeg,image/webp" (change)="pick($event)" />
       </label>
       @if (previewUrl(); as url) {
         <img [src]="url" alt="Preview of the chosen photo" />

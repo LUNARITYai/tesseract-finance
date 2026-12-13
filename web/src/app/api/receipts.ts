@@ -35,6 +35,11 @@ export class ReceiptsService {
     return httpResource<Receipt>(() => `${this.url}/${id()}`);
   }
 
+  /** Where the Receipt's photo is served. The browser fetches it from there by itself. */
+  imageUrl(id: string) {
+    return `${this.url}/${id}/image`;
+  }
+
   /**
    * Turns a read Receipt into an Expense. What the body leaves out of amount, date and currency
    * comes from the Extraction. Sent on subscribe.

@@ -20,7 +20,7 @@ It is also a backend learning project. Each milestone exercises one backend topi
 
 ## 3. Non-goals (v1)
 
-- No product frontend. The only UI is the test UI in `web/`, a small Angular app for trying Receipts and Expenses by hand against this API (Expenses can also be added by hand, without a Receipt), run locally through its dev server. It is not deployed. The OpenAPI docs (`/docs`), curl and HTTPie cover the rest.
+- No product frontend. The only UI is the test UI in `web/`, a small Angular app for trying Receipts and Expenses by hand against this API (Expenses can also be added by hand, without a Receipt). A Receipt's page shows its stored photo in every status, scaled to fit and linked to full size, or says that the photo is not available. It is run locally through its dev server and is not deployed. The OpenAPI docs (`/docs`), curl and HTTPie cover the rest.
 - No multi-currency conversion. `currency` is stored as given and totals are never summed across currencies.
 - No budgets, reports, recurring expenses, or bank imports.
 - No line-item or vendor extraction in v1 (see section 8.5).
@@ -142,8 +142,8 @@ Primary key `(expense_id, tag_id)`. A tag attached to an expense must belong to 
 |---------------|--------------|---------------------------------------------------------|
 | id            | uuid PK      |                                                         |
 | user_id       | uuid FK      | not null                                                |
-| file_path     | text         | storage key `{user_id}/{receipt_id}.{ext}`, `ext` is `png` or `jpg` |
-| content_type  | varchar(50)  | `image/png` or `image/jpeg`, from the detected format   |
+| file_path     | text         | storage key `{user_id}/{receipt_id}.{ext}`, `ext` is `png`, `jpg` or `webp` |
+| content_type  | varchar(50)  | `image/png`, `image/jpeg` or `image/webp`, from the detected format |
 | status        | varchar(20)  | `pending`, `processing`, `done` or `failed` (`CHECK` constraint) |
 | raw_text      | text         | nullable, Tesseract output                              |
 | ocr_metadata  | jsonb        | nullable, see section 8.4                               |
@@ -232,7 +232,7 @@ A receipt of another user is `404` on every endpoint.
   { "id": "c0ff...", "status": "pending" }
   ```
   - A file larger than `MAX_UPLOAD_MB` (default 10) → `413`. The request body is cut off while it arrives, once it passes the limit plus 64 KiB for the multipart envelope.
-  - Only PNG and JPEG pass, as detected by Pillow; the client's file name and content type are ignored. Anything else, including HEIC and WebP, → `415`. Multi-frame JPEG (MPO, written by some phones) counts as JPEG.
+  - Only PNG, JPEG and WebP pass, as detected by Pillow; the client's file name and content type are ignored. Anything else, including HEIC, → `415`. Multi-frame JPEG (MPO, written by some phones) counts as JPEG, and an animated WebP is accepted: only its first frame is read. A WebP is also decoded here, because a broken one can have a sound header. The bytes are stored as uploaded.
   - More pixels than Pillow's decompression-bomb limit (about 89 MP) → `400`, code `image_too_large`.
   - The file is saved first. Then one transaction inserts the receipt and enqueues the reading job. If that fails, the file is deleted (best effort).
   - (The draft's `POST /expenses/upload-receipt` is renamed, because the upload creates a receipt, not an expense.)
@@ -253,6 +253,11 @@ A receipt of another user is `404` on every endpoint.
   ```
   `ocr_metadata` is `null` until the receipt is `done`. `confirmed` is computed from `expense_id`.
 - `GET /api/v1/receipts` → paginated list of receipt objects, newest `created_at` first. Filters: `status`, `confirmed` (`true|false`).
+- `GET /api/v1/receipts/{id}/image` → `200` with the stored photo, in any status, or `404`.
+  - The body is the uploaded bytes and `Content-Type` is the receipt's `content_type`. The receipt object carries no URL: the client builds it from the id.
+  - EXIF orientation is left to the browser, since the stored bytes are served unchanged. Known limitation: Chrome applies the tag of a JPEG, but not of a WebP, so a WebP stored sideways is shown sideways on the Receipt page. It is still read upright (section 8.3).
+  - `Content-Disposition: inline` and `X-Content-Type-Options: nosniff`, so a browser never treats the upload as anything but that image. `Cache-Control: private`.
+  - A missing stored file is a `404` too, and is logged.
 - `POST /api/v1/receipts/{id}/confirm` → `201` expense.
   - The body is the expense create payload with every field optional; it may be omitted.
   - `amount`, `date` and `currency`: the body value, else the Extraction, else the default (`PLN` for currency, none for the others). An explicit `null` counts as missing. If `amount` or `date` is still unknown → `422`. The date never falls back to the upload day.
