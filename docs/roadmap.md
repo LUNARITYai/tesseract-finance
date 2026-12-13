@@ -28,8 +28,11 @@ We follow the mattpocock-skills flow:
 
 ## Later (not v1, no specs)
 
+Paper-receipt OCR is expected to matter less over time, because shops increasingly issue e-receipts and purchase confirmations. Prefer the other sources below to polishing OCR further. Whatever the source, an Expense should say where it came from.
+
+- **Expense provenance:** record where each Expense came from (typed by hand, Receipt photo, email, bank import) and keep a reference to the original item. Important, and needed before a second source exists, because deduplicating across sources depends on it.
 - **Cloud storage:** `S3Storage` and `AzureBlobStorage` behind the `Storage` protocol. Teaches cloud SDKs and credentials handling.
-- **LLM extraction:** vendor and line items from `raw_text`. Teaches LLM APIs and structured output.
+- **LLM extraction:** vendor and line items from `raw_text`. Teaches LLM APIs and structured output. To decide: keep line items in `receipts.ocr_metadata` (JSONB, spec 8.5), or move them to their own table once reports need to query them. JSONB holds only document-shaped OCR output; everything else stays relational.
 - **LLM categorisation:** an LLM suggests a Category and Tags for an Expense; the user accepts or changes them. Teaches LLM classification and evaluating its answers.
 - **PDF uploads:** read PDF invoices and receipts, using the text layer and OCR only for scans. Teaches PDF text extraction.
 - **Email intake:** forward order confirmations and invoices to a dedicated address and Confirm what was found. Needs M5. Teaches inbound email and handling untrusted content.
