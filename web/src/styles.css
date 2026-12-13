@@ -5,3 +5,8 @@
   flex-wrap: wrap;
   gap: 1rem;
 }
+
+app-receipt-upload img {
+  display: block;
+  max-height: 20rem;
+}

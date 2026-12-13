@@ -1,4 +1,12 @@
-import { Category, Expense, ExpensePage, Receipt, ReceiptPage, Tag } from '../app/api/models';
+import {
+  Category,
+  Expense,
+  ExpensePage,
+  OcrMetadata,
+  Receipt,
+  ReceiptPage,
+  Tag,
+} from '../app/api/models';
 
 export function aReceipt(overrides: Partial<Receipt> = {}): Receipt {
   return {
@@ -48,4 +56,16 @@ export function aCategory(overrides: Partial<Category> = {}): Category {
 
 export function aTag(overrides: Partial<Tag> = {}): Tag {
   return { id: 'trip', name: 'Trip', created_at: '2026-12-01T10:00:00Z', ...overrides };
+}
+
+export function aReading(overrides: Partial<OcrMetadata> = {}): OcrMetadata {
+  return {
+    engine: 'tesseract',
+    engine_version: '5.5.0',
+    languages: 'pol+eng',
+    mean_word_confidence: 87.4,
+    extraction: { amount: '42.50', currency: 'PLN', date: '2026-12-11' },
+    extractor_version: 1,
+    ...overrides,
+  };
 }
