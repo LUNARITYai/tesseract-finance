@@ -91,6 +91,25 @@ async def get_receipt(receipt_id: uuid.UUID, service: Service) -> ReceiptRead:
     return ReceiptRead.model_validate(found(await service.get(receipt_id)))
 
 
+@router.get(
+    "/{receipt_id}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+async def get_receipt_image(receipt_id: uuid.UUID, service: Service) -> Response:
+    data, content_type = found(await service.image(receipt_id))
+    return Response(
+        data,
+        media_type=content_type,
+        # Never anything but that image to the browser, and never kept by a shared cache.
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private",
+        },
+    )
+
+
 @router.delete("/{receipt_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_receipt(receipt_id: uuid.UUID, service: Service) -> Response:
     if not await service.delete(receipt_id):

@@ -42,5 +42,5 @@ Paper-receipt OCR is expected to matter less over time, because shops increasing
 - **Better OCR preprocessing:** deskew and thresholding with OpenCV. Teaches image processing.
 - **Budgets and reports:** monthly limits and per-category summaries in the API. Teaches aggregation queries.
 - **Recurring expenses:** scheduled creation of expenses. Teaches periodic jobs.
-- **Receipt extras:** download the stored image, accept HEIC uploads, link a Receipt to an existing (Planned) Expense.
+- **Receipt extras:** accept HEIC uploads, link a Receipt to an existing (Planned) Expense.
 - **Hand-rolled job queue:** replace procrastinate as an exercise. Teaches `SKIP LOCKED`, retries and stale-job recovery.

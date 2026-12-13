@@ -7,10 +7,11 @@ import { ReceiptsService } from '../api/receipts';
 import { ApiError } from '../shared/api-error';
 import { isUnfinished, pollWhileUnfinished } from '../shared/poll';
 import { ConfirmForm } from './confirm-form';
+import { ReceiptPhoto } from './receipt-photo';
 
 @Component({
   selector: 'app-receipt-detail',
-  imports: [ApiError, ConfirmForm, DecimalPipe, RouterLink],
+  imports: [ApiError, ConfirmForm, DecimalPipe, ReceiptPhoto, RouterLink],
   templateUrl: './receipt-detail.html',
 })
 export class ReceiptDetail {
