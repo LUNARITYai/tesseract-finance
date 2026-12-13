@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { FieldTree, FormField, required, schema } from '@angular/forms/signals';
+import { FieldTree, FormField, required, schema, validate } from '@angular/forms/signals';
 
 import { Category, ExpenseUpdate, Tag } from '../api/models';
 import { CategorySelect } from '../shared/category-select';
@@ -27,6 +27,10 @@ export interface ExpenseDraft {
 export const expenseSchema = schema<ExpenseDraft>((path) => {
   required(path.amount, { message: 'Amount is required' });
   required(path.currency, { message: 'Currency is required' });
+  // `required` takes spaces for a value.
+  validate(path.currency, ({ value }) =>
+    value() && !value().trim() ? { kind: 'required', message: 'Currency is required' } : undefined,
+  );
   required(path.date, { message: 'Date is required' });
   amountRule(path.amount);
   currencyRule(path.currency);

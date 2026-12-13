@@ -136,6 +136,19 @@ describe('/expenses/new', () => {
     api.expectNone(url);
   });
 
+  it('takes a currency of only spaces for a missing one', async () => {
+    const { api, page, settle } = await openForm();
+
+    enter(page(), 'Amount', '1.00');
+    enter(page(), 'Currency', '   ');
+    await settle();
+    submit(page());
+    await settle();
+
+    expect(messages(page())).toEqual(['Currency is required']);
+    api.expectNone(url);
+  });
+
   it('shows a 422 and takes another try', async () => {
     const { api, page, settle } = await openForm();
 
