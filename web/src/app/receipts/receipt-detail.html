@@ -19,6 +19,13 @@
     }
   </dl>
 
+  <!-- Deleting the Expense clears `expense_id`, which brings the form back. -->
+  @if (current.expense_id) {
+    <p>Confirmed. <a [routerLink]="['/expenses', current.expense_id]">View the Expense</a></p>
+  } @else if (current.status === 'done' || current.status === 'failed') {
+    <app-confirm-form [receipt]="current" (confirmed)="showConfirmed($event)" />
+  }
+
   @if (current.ocr_metadata; as ocr) {
     <h2>Extraction</h2>
     <dl>

@@ -3,12 +3,15 @@ import { Router } from '@angular/router';
 
 import { Receipt } from '../api/models';
 import { aReading, aReceipt } from '../../testing/fixtures';
+import { answerLookup } from '../../testing/lookup-requests';
 import { renderRoute } from '../../testing/render-route';
 
 /** `/receipts/abc` once the API has answered with `receipt`. */
 async function openReceipt(receipt: Partial<Receipt>) {
   const rendered = await renderRoute('/receipts/abc');
   rendered.api.expectOne('/api/v1/receipts/abc').flush(aReceipt({ id: 'abc', ...receipt }));
+  // A read Receipt shows the Confirm form, which asks for Categories and Tags.
+  await vi.waitFor(() => answerLookup(rendered.api));
   await rendered.settle();
   return rendered;
 }

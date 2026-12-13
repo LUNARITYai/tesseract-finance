@@ -1,0 +1,60 @@
+<h2>Confirm</h2>
+
+<app-api-error [error]="lookup.error()" />
+
+<form [formRoot]="confirmForm">
+  <label>
+    Amount
+    <input type="text" inputmode="decimal" [formField]="confirmForm.amount" />
+    @if (confirmForm.amount().touched()) {
+      @for (error of confirmForm.amount().errors(); track error) {
+        <small>{{ error.message }}</small>
+      }
+    }
+  </label>
+  <label>
+    Date
+    <input type="date" [formField]="confirmForm.date" />
+    @if (confirmForm.date().touched()) {
+      @for (error of confirmForm.date().errors(); track error) {
+        <small>{{ error.message }}</small>
+      }
+    }
+  </label>
+  <label>
+    Currency
+    <input type="text" [formField]="confirmForm.currency" />
+    @if (confirmForm.currency().touched()) {
+      @for (error of confirmForm.currency().errors(); track error) {
+        <small>{{ error.message }}</small>
+      }
+    }
+  </label>
+  <label>
+    Category
+    <app-category-select [formField]="confirmForm.categoryId" [categories]="lookup.categories()" />
+  </label>
+  <label>
+    Tags
+    <app-tag-select [formField]="confirmForm.tagIds" [tags]="lookup.tags()" />
+  </label>
+  <label>
+    Description
+    <input type="text" [formField]="confirmForm.description" />
+    @if (confirmForm.description().touched()) {
+      @for (error of confirmForm.description().errors(); track error) {
+        <small>{{ error.message }}</small>
+      }
+    }
+  </label>
+  @for (error of confirmForm().errors(); track error) {
+    <p role="alert">{{ error.message }}</p>
+  }
+  <button
+    type="submit"
+    [disabled]="confirmForm().submitting()"
+    [attr.aria-busy]="confirmForm().submitting()"
+  >
+    Confirm
+  </button>
+</form>
