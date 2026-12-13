@@ -20,7 +20,7 @@ It is also a backend learning project. Each milestone exercises one backend topi
 
 ## 3. Non-goals (v1)
 
-- No product frontend. The only UI is the test UI in `web/`, a small Angular app for trying Receipts and Expenses by hand against this API, run locally through its dev server. It is not deployed. The OpenAPI docs (`/docs`), curl and HTTPie cover the rest.
+- No product frontend. The only UI is the test UI in `web/`, a small Angular app for trying Receipts and Expenses by hand against this API (Expenses can also be added by hand, without a Receipt), run locally through its dev server. It is not deployed. The OpenAPI docs (`/docs`), curl and HTTPie cover the rest.
 - No multi-currency conversion. `currency` is stored as given and totals are never summed across currencies.
 - No budgets, reports, recurring expenses, or bank imports.
 - No line-item or vendor extraction in v1 (see section 8.5).

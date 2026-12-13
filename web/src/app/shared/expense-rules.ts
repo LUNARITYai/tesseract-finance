@@ -3,6 +3,9 @@ import { maxLength, pattern, SchemaPath } from '@angular/forms/signals';
 /** What the API accepts: above 0, up to ten digits before the point and two after it. */
 const AMOUNT = /^\s*(?=[\d.]*[1-9])\d{1,10}(\.\d{1,2})?\s*$/;
 
+/** What the API assumes when no currency is sent. */
+export const DEFAULT_CURRENCY = 'PLN';
+
 /** What the API accepts in an Expense's fields. Blank passes: add `required` where it must not. */
 export function amountRule(path: SchemaPath<string>): void {
   pattern(path, AMOUNT, {

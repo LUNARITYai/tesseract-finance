@@ -1,7 +1,7 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { inject, Service, Signal } from '@angular/core';
 
-import { Expense, ExpensePage, ExpenseQuery, ExpenseUpdate } from './models';
+import { Expense, ExpenseCreate, ExpensePage, ExpenseQuery, ExpenseUpdate } from './models';
 
 /** Every Expense request the UI makes. */
 @Service()
@@ -20,6 +20,11 @@ export class ExpensesService {
   /** One Expense, fetched again when `id` changes. Call it from an injection context. */
   get(id: Signal<string>) {
     return httpResource<Expense>(() => `${this.url}/${id()}`);
+  }
+
+  /** Records an Expense without a Receipt. Sent on subscribe. */
+  create(body: ExpenseCreate) {
+    return this.http.post<Expense>(this.url, body);
   }
 
   /** Changes only the fields the body has. Sent on subscribe. */

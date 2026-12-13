@@ -1,0 +1,24 @@
+<h1>New Expense</h1>
+
+<app-api-error [error]="lookup.error()" />
+
+<form [formRoot]="expenseForm">
+  <!-- Leaving for the new Expense would drop whatever was typed while it was being created. -->
+  <fieldset [disabled]="expenseForm().submitting()">
+    <app-full-expense-fields
+      [fields]="expenseForm"
+      [categories]="lookup.categories()"
+      [tags]="lookup.tags()"
+    />
+  </fieldset>
+  @for (error of expenseForm().errors(); track error) {
+    <p role="alert">{{ error.message }}</p>
+  }
+  <button
+    type="submit"
+    [disabled]="expenseForm().submitting()"
+    [attr.aria-busy]="expenseForm().submitting()"
+  >
+    Create Expense
+  </button>
+</form>
