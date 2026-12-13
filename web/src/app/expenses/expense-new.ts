@@ -3,13 +3,12 @@ import { form, FormRoot } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 
 import { ExpensesService } from '../api/expenses';
-
 import { injectLookup } from '../api/lookup';
 import { ExpenseCreate } from '../api/models';
 import { ApiError } from '../shared/api-error';
 import { DEFAULT_CURRENCY } from '../shared/expense-rules';
 import { sendFromForm } from '../shared/send-from-form';
-import { ExpenseDraft, expenseSchema, FullExpenseFields, valuesOf } from './full-expense-fields';
+import { ExpenseDraft, expenseSchema, FullExpenseFields, apiValuesOf } from './full-expense-fields';
 
 /** The date here and now, as a date input spells it. `toISOString` would give the UTC one. */
 function today(): string {
@@ -33,8 +32,8 @@ function blankDraft(): ExpenseDraft {
 
 /** The POST body: the required fields, and the optional ones only when set. */
 function bodyOf(draft: ExpenseDraft): ExpenseCreate {
-  const { amount, currency, date, ...optional } = valuesOf(draft);
-  const { description, source_url, is_planned, category_id, tag_ids } = optional;
+  const { amount, currency, date, description, source_url, is_planned, category_id, tag_ids } =
+    apiValuesOf(draft);
   return {
     amount,
     currency,

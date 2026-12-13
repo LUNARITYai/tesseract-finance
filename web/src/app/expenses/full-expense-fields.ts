@@ -34,7 +34,7 @@ export const expenseSchema = schema<ExpenseDraft>((path) => {
 });
 
 /** The fields as the API would store them. */
-export function valuesOf(draft: ExpenseDraft) {
+export function apiValuesOf(draft: ExpenseDraft) {
   return {
     amount: draft.amount.trim(),
     currency: normalizeCurrency(draft.currency),

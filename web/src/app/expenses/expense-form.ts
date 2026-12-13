@@ -15,7 +15,7 @@ import { injectLookup } from '../api/lookup';
 import { Expense, ExpenseUpdate } from '../api/models';
 import { ApiError } from '../shared/api-error';
 import { sendFromForm } from '../shared/send-from-form';
-import { ExpenseDraft, expenseSchema, FullExpenseFields, valuesOf } from './full-expense-fields';
+import { ExpenseDraft, expenseSchema, FullExpenseFields, apiValuesOf } from './full-expense-fields';
 
 /** What the fields hold before the user touches them. `''` stands for no value. */
 function draftOf(expense: Expense): ExpenseDraft {
@@ -33,9 +33,9 @@ function draftOf(expense: Expense): ExpenseDraft {
 
 /** The PATCH body: only what differs from the Expense. */
 function changesOf(draft: ExpenseDraft, expense: Expense): ExpenseUpdate {
-  const before: Record<string, unknown> = valuesOf(draftOf(expense));
+  const before: Record<string, unknown> = apiValuesOf(draftOf(expense));
   return Object.fromEntries(
-    Object.entries(valuesOf(draft)).filter(
+    Object.entries(apiValuesOf(draft)).filter(
       ([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]),
     ),
   );
