@@ -14,6 +14,11 @@ export function currencyRule(path: SchemaPath<string>): void {
   pattern(path, /^\s*([A-Za-z]{3})?\s*$/, { message: 'Currency is three letters' });
 }
 
+/** A currency as typed, spelled the way the API stores it. */
+export function normalizeCurrency(currency: string): string {
+  return currency.trim().toUpperCase();
+}
+
 export function descriptionRule(path: SchemaPath<string>): void {
   maxLength(path, 500, { message: 'Description is at most 500 characters' });
 }

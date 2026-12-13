@@ -5,25 +5,12 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 
 import { anExpense, anExpensePage } from '../../testing/fixtures';
+import { enter, field } from '../../testing/form-controls';
 import { answerLookup } from '../../testing/lookup-requests';
 import { renderRoute } from '../../testing/render-route';
 
 const isExpenseList = (request: HttpRequest<unknown>) =>
   request.method === 'GET' && request.url === '/api/v1/expenses';
-
-function field<E extends HTMLInputElement | HTMLSelectElement>(page: HTMLElement, label: string) {
-  const match = [...page.querySelectorAll('label')].find((l) =>
-    l.textContent?.trim().startsWith(label),
-  );
-  return match!.querySelector('input, select') as E;
-}
-
-/** Types or picks a value the way a user does, firing the event the form listens to. */
-function enter(page: HTMLElement, label: string, value: string) {
-  const control = field(page, label);
-  control.value = value;
-  control.dispatchEvent(new Event('input'));
-}
 
 function button(page: HTMLElement, name: string) {
   return [...page.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
@@ -292,14 +279,21 @@ describe('/expenses pagination', () => {
     expect(link(page(), 'Previous')!.getAttribute('href')).toBe('/expenses?offset=20');
   });
 
-  it('leads back to the last page from past the end', async () => {
-    const { page } = await openList(
-      '/expenses?offset=60',
-      anExpensePage([], { total: 45, offset: 60 }),
-    );
-
-    expect(page().textContent).toContain('No Expenses on this page. 45 in total.');
-    expect(link(page(), 'Previous')!.getAttribute('href')).toBe('/expenses?offset=40');
+  it('goes to the last page from past the end, keeping the filters', async () => {
+    const { api, page, settle } = await renderRoute('/expenses?currency=PLN&offset=60');
+    answerLookup(api);
+    api.expectOne(isExpenseList).flush(anExpensePage([], { total: 45, offset: 60 }));
+    // Not settle(): the page asks again at once, so it is not stable until that is answered.
+    const request = await vi.waitFor(() => {
+      TestBed.tick();
+      return api.expectOne(isExpenseList);
+    });
+    expect(queryOf(request)).toEqual({ currency: 'PLN', limit: '20', offset: '40' });
+    request.flush(anExpensePage(someExpenses(5), { total: 45, offset: 40 }));
+    await settle();
+    expect(page().textContent).toContain('41–45 of 45');
+    // In place of the empty page, so that Back does not lead to it again.
+    expect(TestBed.inject(Location).path()).toBe('/expenses?currency=PLN&offset=40');
   });
 
   it('starts at the first page when the offset is not a number', async () => {

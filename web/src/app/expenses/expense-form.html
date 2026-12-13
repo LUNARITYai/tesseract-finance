@@ -3,26 +3,12 @@
 <form [formRoot]="expenseForm">
   <!-- The answer replaces the fields, so nothing may be typed while it is on its way. -->
   <fieldset [disabled]="expenseForm().submitting()">
-    <label>
-      Amount
-      <input type="text" inputmode="decimal" [formField]="expenseForm.amount" />
-      <app-field-errors [field]="expenseForm.amount" />
-    </label>
-    <label>
-      Currency
-      <input type="text" [formField]="expenseForm.currency" />
-      <app-field-errors [field]="expenseForm.currency" />
-    </label>
-    <label>
-      Date
-      <input type="date" [formField]="expenseForm.date" />
-      <app-field-errors [field]="expenseForm.date" />
-    </label>
-    <label>
-      Description
-      <input type="text" [formField]="expenseForm.description" />
-      <app-field-errors [field]="expenseForm.description" />
-    </label>
+    <app-expense-fields
+      [amount]="expenseForm.amount"
+      [currency]="expenseForm.currency"
+      [date]="expenseForm.date"
+      [description]="expenseForm.description"
+    />
     <label>
       Source URL
       <input type="text" [formField]="expenseForm.sourceUrl" />

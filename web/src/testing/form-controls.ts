@@ -9,11 +9,12 @@ export function field<E extends Control = HTMLInputElement>(page: HTMLElement, l
   return match!.querySelector('input, select') as E;
 }
 
-/** Types or picks a value the way a user does, firing the event the control listens to. */
+/** Types or picks a value the way a user does, firing the events a browser does. */
 export function enter(page: HTMLElement, label: string, value: string) {
   const control = field<Control>(page, label);
   control.value = value;
-  control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+  control.dispatchEvent(new Event('input', { bubbles: true }));
+  if (control instanceof HTMLSelectElement) control.dispatchEvent(new Event('change'));
 }
 
 export function pickTags(page: HTMLElement, ...ids: string[]) {
