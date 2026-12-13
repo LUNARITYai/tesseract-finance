@@ -1,1 +1,6 @@
 /* Small additions on top of Pico's classless styles, which angular.json loads first. */
+
+app-receipt-upload img {
+  display: block;
+  max-height: 20rem;
+}

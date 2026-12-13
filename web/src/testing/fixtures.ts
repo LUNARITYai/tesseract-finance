@@ -1,4 +1,4 @@
-import { Receipt, ReceiptPage } from '../app/api/models';
+import { OcrMetadata, Receipt, ReceiptPage } from '../app/api/models';
 
 export function aReceipt(overrides: Partial<Receipt> = {}): Receipt {
   return {
@@ -18,4 +18,16 @@ export function aReceipt(overrides: Partial<Receipt> = {}): Receipt {
 
 export function aReceiptPage(items: Receipt[]): ReceiptPage {
   return { items, total: items.length, limit: 20, offset: 0 };
+}
+
+export function aReading(overrides: Partial<OcrMetadata> = {}): OcrMetadata {
+  return {
+    engine: 'tesseract',
+    engine_version: '5.5.0',
+    languages: 'pol+eng',
+    mean_word_confidence: 87.4,
+    extraction: { amount: '42.50', currency: 'PLN', date: '2026-12-11' },
+    extractor_version: 1,
+    ...overrides,
+  };
 }
