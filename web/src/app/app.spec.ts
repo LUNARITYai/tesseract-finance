@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 
 import { App } from './app';
 import { appConfig } from './app.config';
+import { expectReceiptList } from '../testing/receipt-requests';
 
 async function openApp(url: string) {
   TestBed.configureTestingModule({
@@ -26,12 +27,12 @@ describe('app shell', () => {
     const { router, api } = await openApp('/');
 
     expect(router.url).toBe('/receipts');
-    api.expectOne('/api/v1/receipts');
+    expectReceiptList(api);
   });
 
   it('links to Receipts and Expenses from the nav bar, marking the current page', async () => {
     const { api, router, page, settle } = await openApp('/receipts');
-    api.expectOne('/api/v1/receipts').flush({ items: [], total: 0, limit: 20, offset: 0 });
+    expectReceiptList(api).flush({ items: [], total: 0, limit: 20, offset: 0 });
     await settle();
 
     const link = (name: string) =>

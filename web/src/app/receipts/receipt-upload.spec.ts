@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 
 import { aReceiptPage } from '../../testing/fixtures';
+import { expectReceiptList } from '../../testing/receipt-requests';
 import { renderRoute } from '../../testing/render-route';
 
 const photo = new File(['bytes'], 'lidl.jpg', { type: 'image/jpeg' });
@@ -9,7 +10,7 @@ const photo = new File(['bytes'], 'lidl.jpg', { type: 'image/jpeg' });
 /** `/receipts` with its list already answered. */
 async function openReceipts() {
   const rendered = await renderRoute('/receipts');
-  rendered.api.expectOne('/api/v1/receipts').flush(aReceiptPage([]));
+  expectReceiptList(rendered.api).flush(aReceiptPage([]));
   await rendered.settle();
   return rendered;
 }
