@@ -14,13 +14,7 @@ export class ExpensesService {
    * Call from an injection context.
    */
   list(query: () => ExpenseQuery) {
-    return httpResource<ExpensePage>(() => ({
-      url: this.url,
-      // Drop unset filters: `undefined` would be sent as text and rejected.
-      params: Object.fromEntries(
-        Object.entries(query()).filter(([, value]) => value !== undefined && value !== null),
-      ) as Record<string, string | number | boolean>,
-    }));
+    return httpResource<ExpensePage>(() => ({ url: this.url, params: { ...query() } }));
   }
 
   /** One Expense, fetched again when `id` changes. Call it from an injection context. */

@@ -24,13 +24,12 @@
 <app-api-error [error]="deleteError()" />
 
 <!-- Not isLoading(): that is also true while polling, which must not flash. -->
-@if (receipts.status() === 'loading') {
+@if (receipts.status() === 'loading' && !page()) {
   <p aria-busy="true">Loading Receipts</p>
 }
 
-<!-- value() throws while the resource is in error, so always ask hasValue() first. -->
-@if (receipts.hasValue()) {
-  @if (receipts.value().items.length) {
+@if (page(); as page) {
+  @if (page.items.length) {
     <table>
       <thead>
         <tr>
@@ -41,7 +40,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (receipt of receipts.value().items; track receipt.id) {
+        @for (receipt of page.items; track receipt.id) {
           <tr>
             <td>
               <a [routerLink]="['/receipts', receipt.id]">
@@ -61,8 +60,8 @@
         }
       </tbody>
     </table>
-    <app-pager [total]="receipts.value().total" [limit]="pageSize" [(offset)]="offset" />
-  } @else {
+    <app-pager [total]="page.total" [limit]="pageSize" [(offset)]="offset" />
+  } @else if (!page.total) {
     <p>{{ filtered() ? 'No Receipts match these filters.' : 'No Receipts yet.' }}</p>
   }
 }

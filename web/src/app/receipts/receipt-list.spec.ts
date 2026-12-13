@@ -278,6 +278,28 @@ describe('/receipts with unfinished rows', () => {
     api.expectNone(isReceiptList);
   });
 
+  it('keeps the list and keeps trying after a failed poll', async () => {
+    const { api, page, wait, answer, shown } = await openList('processing', 'done');
+    const alert = () => page().querySelector('[role="alert"]')?.textContent?.trim();
+
+    await wait(2000);
+    expectReceiptList(api).flush('', { status: 502, statusText: 'Bad Gateway' });
+    await wait(0);
+    expect(shown()).toEqual(['processing', 'done']);
+    expect(page().querySelector('nav')?.textContent).toContain('of 2');
+    expect(alert()).toContain("The API can't be reached.");
+
+    await wait(2000);
+    // The retry is as quiet as any other poll.
+    expect(page().querySelector('[aria-busy="true"]')).toBeNull();
+    expectReceiptList(api).flush('', { status: 502, statusText: 'Bad Gateway' });
+    await wait(2000);
+    await answer('done', 'done');
+
+    expect(shown()).toEqual(['done', 'done']);
+    expect(alert()).toBeUndefined();
+  });
+
   it('does not poll a list with only finished rows', async () => {
     const { api, wait } = await openList('done', 'failed');
 
@@ -403,5 +425,27 @@ describe('/receipts delete', () => {
     expectReceiptList(api).flush(aReceiptPage([unfinished]));
     await wait();
     expect(ids()).toEqual(['/receipts/busy']);
+  });
+
+  it('refreshes a list that was still loading when the delete answered', async () => {
+    const { api, wait, page, press, ids } = await openList();
+
+    await press('Delete');
+    await press('Yes, delete');
+    const status = page().querySelector('select')!;
+    status.value = 'failed';
+    status.dispatchEvent(new Event('input'));
+    await wait();
+    // Sent before the delete was done, so it may still list the deleted Receipt.
+    const stale = expectReceiptList(api);
+    api.expectOne(isDelete).flush(null, { status: 204, statusText: 'No Content' });
+    await wait();
+
+    expect(stale.cancelled).toBe(true);
+    const fresh = expectReceiptList(api);
+    expect(fresh.request.params.get('status')).toBe('failed');
+    fresh.flush(aReceiptPage([kept]));
+    await wait();
+    expect(ids()).toEqual(['/receipts/kept']);
   });
 });

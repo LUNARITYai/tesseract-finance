@@ -9,7 +9,7 @@
 @if (receipt(); as current) {
   <dl>
     <dt>Status</dt>
-    <dd [attr.aria-busy]="current.status === 'pending' || current.status === 'processing'">
+    <dd [attr.aria-busy]="isUnfinished(current)">
       {{ current.status }}
     </dd>
     <!-- A pending Receipt can carry the error of an attempt that will be retried. -->
@@ -23,7 +23,11 @@
   @if (current.expense_id) {
     <p>Confirmed. <a [routerLink]="['/expenses', current.expense_id]">View the Expense</a></p>
   } @else if (current.status === 'done' || current.status === 'failed') {
-    <app-confirm-form [receipt]="current" (confirmed)="showConfirmed($event)" />
+    <app-confirm-form
+      [receipt]="current"
+      (confirmed)="showConfirmed($event)"
+      (conflicted)="request.reload()"
+    />
   }
 
   @if (current.ocr_metadata; as ocr) {

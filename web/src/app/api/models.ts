@@ -25,7 +25,8 @@ export type Tag = Schemas['TagRead'];
 export type Expense = Schemas['ExpenseRead'];
 export type ExpenseUpdate = Schemas['ExpenseUpdate'];
 export type ExpensePage = Schemas['Page_ExpenseRead_'];
-/** The query parameters of the Expense list. Leave unset filters out: `undefined` is sent as text. */
-export type ExpenseQuery = NonNullable<
+type ExpenseParams = NonNullable<
   operations['list_expenses_api_v1_expenses_get']['parameters']['query']
 >;
+/** Query of the Expense list. Leave a filter out to mean "any": `null` would be sent as text. */
+export type ExpenseQuery = { [Name in keyof ExpenseParams]: NonNullable<ExpenseParams[Name]> };

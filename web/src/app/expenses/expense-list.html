@@ -88,9 +88,7 @@
       </tbody>
     </table>
     <p>{{ pages()?.first }}–{{ pages()?.last }} of {{ pages()?.total }}</p>
-  } @else if (expenses.value().total) {
-    <p>No Expenses on this page. {{ expenses.value().total }} in total.</p>
-  } @else {
+  } @else if (!expenses.value().total) {
     <p>No Expenses found.</p>
   }
 }

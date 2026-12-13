@@ -126,6 +126,19 @@ describe('confirming a Receipt', () => {
   });
 });
 
+describe('a Confirm that is under way', () => {
+  it('locks the fields', async () => {
+    const { api, page } = await openForm();
+
+    submit(page());
+    await vi.waitFor(() => sent(api));
+    TestBed.tick();
+
+    // Otherwise what is typed now would look sent, and be lost.
+    expect(page().querySelector('fieldset')?.disabled).toBe(true);
+  });
+});
+
 describe('a Confirm form that cannot be sent', () => {
   const blank = { status: 'failed', ocr_metadata: null } as const;
 
@@ -139,8 +152,8 @@ describe('a Confirm form that cannot be sent', () => {
 
     expect(messages(page())).toEqual([
       'Amount is required',
-      'Date is required',
       'Currency is required',
+      'Date is required',
     ]);
     api.expectNone(confirmUrl);
   });
@@ -208,6 +221,22 @@ describe('a Confirm the API rejects', () => {
     expect(messages(page())).toEqual([]);
     submit(page());
     await vi.waitFor(() => sent(api));
+  });
+
+  it('links to the Expense when the Receipt turns out to be confirmed already', async () => {
+    const { api, page, settle } = await openForm();
+
+    submit(page());
+    (await vi.waitFor(() => sent(api))).flush(
+      { detail: 'Receipt is already confirmed', code: 'conflict' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const refetch = await vi.waitFor(() => api.expectOne('/api/v1/receipts/abc'));
+    refetch.flush(aReceipt({ id: 'abc', confirmed: true, expense_id: 'elsewhere' }));
+    await settle();
+
+    expect(page().querySelector('form')).toBeNull();
+    expect(expenseLink(page())).toBe('/expenses/elsewhere');
   });
 });
 

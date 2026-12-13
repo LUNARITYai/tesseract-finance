@@ -15,8 +15,13 @@ import { injectLookup } from '../api/lookup';
 import { Expense, ExpenseUpdate } from '../api/models';
 import { ApiError } from '../shared/api-error';
 import { CategorySelect } from '../shared/category-select';
-import { amountRule, currencyRule, descriptionRule } from '../shared/expense-rules';
-import { FieldErrors } from '../shared/field-errors';
+import {
+  amountRule,
+  currencyRule,
+  descriptionRule,
+  normalizeCurrency,
+} from '../shared/expense-rules';
+import { ExpenseFields } from '../shared/expense-fields';
 import { sendFromForm } from '../shared/send-from-form';
 import { TagSelect } from '../shared/tag-select';
 
@@ -40,7 +45,7 @@ type Fields = ReturnType<typeof fieldsOf>;
 function valuesOf(fields: Fields) {
   return {
     amount: fields.amount.trim(),
-    currency: fields.currency.trim().toUpperCase(),
+    currency: normalizeCurrency(fields.currency),
     date: fields.date,
     description: fields.description.trim() || null,
     source_url: fields.sourceUrl.trim() || null,
@@ -64,7 +69,7 @@ function changesOf(fields: Fields, expense: Expense): ExpenseUpdate {
 /** Corrects an Expense. */
 @Component({
   selector: 'app-expense-form',
-  imports: [ApiError, CategorySelect, FieldErrors, FormField, FormRoot, TagSelect],
+  imports: [ApiError, CategorySelect, ExpenseFields, FormField, FormRoot, TagSelect],
   templateUrl: './expense-form.html',
 })
 export class ExpenseForm {

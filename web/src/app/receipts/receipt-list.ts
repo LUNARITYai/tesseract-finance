@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, inject, linkedSignal, signal } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 
@@ -8,10 +8,9 @@ import { ReceiptsService } from '../api/receipts';
 import { ApiError } from '../shared/api-error';
 import { ConfirmDelete } from '../shared/confirm-delete';
 import { Pager } from '../shared/pager';
+import { leavePagesPastTheEnd, PAGE_SIZE } from '../shared/paging';
+import { isUnfinished, pollWhileUnfinished } from '../shared/poll';
 import { ReceiptUpload } from './receipt-upload';
-
-const PAGE_SIZE = 20;
-const POLL_MS = 2000;
 
 @Component({
   selector: 'app-receipt-list',
@@ -30,32 +29,26 @@ export class ReceiptList {
   protected readonly offset = linkedSignal({ source: this.filters, computation: () => 0 });
 
   private readonly service = inject(ReceiptsService);
-  protected readonly receipts = this.service.list(() => this.query());
+  /** Bumped to fetch the page again, abandoning any fetch already on its way. */
+  private readonly revision = signal(0);
+  protected readonly receipts = this.service.list(() => {
+    this.revision();
+    return this.query();
+  });
+
+  /** The page on screen: it outlives a failed poll, but not a change of filter or page. */
+  protected readonly page = pollWhileUnfinished(this.receipts, {
+    key: () => JSON.stringify(this.query()),
+    unfinished: ({ items }) => items.some(isUnfinished),
+  });
 
   /** Ids of the Receipts with a DELETE on its way. */
   protected readonly deleting = signal<ReadonlySet<string>>(new Set());
   protected readonly deleteError = signal<unknown>(undefined);
 
   constructor() {
-    // Deletes can leave the current page past the end: show the last page instead.
-    effect(() => {
-      if (!this.receipts.hasValue()) return;
-      const { items, total, offset } = this.receipts.value();
-      if (!items.length && offset > 0) {
-        this.offset.set(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE);
-      }
-    });
-
-    // Each answer with an unfinished row schedules the next fetch.
-    effect((onCleanup) => {
-      if (this.receipts.status() !== 'resolved' || !this.receipts.hasValue()) return;
-      const unfinished = this.receipts
-        .value()
-        .items.some(({ status }) => status === 'pending' || status === 'processing');
-      if (!unfinished) return;
-      const timer = setTimeout(() => this.receipts.reload(), POLL_MS);
-      onCleanup(() => clearTimeout(timer));
-    });
+    // Deletes can leave the current page past the end.
+    leavePagesPastTheEnd(this.receipts, (offset) => this.offset.set(offset));
   }
 
   protected delete(id: string): void {
@@ -76,16 +69,19 @@ export class ReceiptList {
   }
 
   /**
-   * Drops the row, then fetches the page again. Setting the value first matters: `reload()` alone
-   * does nothing while a poll is in flight, and that poll may still list the deleted Receipt.
+   * Drops the row, then fetches the page again. Not with `reload()`, which does nothing while a
+   * fetch is in flight, and that fetch may still list the deleted Receipt.
    */
   private refreshWithout(id: string): void {
-    if (this.receipts.hasValue()) {
-      this.receipts.update(
-        (page) => page && { ...page, items: page.items.filter((receipt) => receipt.id !== id) },
-      );
-    }
-    this.receipts.reload();
+    this.page.update(
+      (page) =>
+        page && {
+          ...page,
+          items: page.items.filter((receipt) => receipt.id !== id),
+          total: page.total - 1,
+        },
+    );
+    this.revision.update((revision) => revision + 1);
   }
 
   protected filtered(): boolean {
