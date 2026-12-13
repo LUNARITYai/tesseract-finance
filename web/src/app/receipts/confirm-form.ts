@@ -1,14 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  linkedSignal,
-  output,
-  untracked,
-} from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, untracked } from '@angular/core';
 import { form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { tap } from 'rxjs';
 
@@ -25,7 +16,7 @@ import {
   normalizeCurrency,
 } from '../shared/expense-rules';
 import { ExpenseFields } from '../shared/expense-fields';
-import { sendFromForm } from '../shared/send-from-form';
+import { injectFormSender } from '../shared/send-from-form';
 import { TagSelect } from '../shared/tag-select';
 
 /** What the fields hold before the user touches them. */
@@ -78,7 +69,6 @@ export class ConfirmForm {
   readonly conflicted = output<void>();
 
   private readonly receipts = inject(ReceiptsService);
-  private readonly destroyRef = inject(DestroyRef);
   protected readonly lookup = injectLookup();
 
   private readonly receiptId = computed(() => this.receipt().id);
@@ -87,6 +77,7 @@ export class ConfirmForm {
     source: this.receiptId,
     computation: () => seedOf(untracked(this.receipt)),
   });
+  protected readonly sender = injectFormSender(this.model);
   protected readonly confirmForm = form(
     this.model,
     (path) => {
@@ -119,6 +110,6 @@ export class ConfirmForm {
         },
       }),
     );
-    return sendFromForm(request, this.destroyRef, (expense) => this.confirmed.emit(expense));
+    return this.sender.send(request, (expense) => this.confirmed.emit(expense));
   }
 }

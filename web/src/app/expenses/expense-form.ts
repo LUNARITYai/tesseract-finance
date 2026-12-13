@@ -1,20 +1,11 @@
-import {
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  linkedSignal,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { form, FormRoot } from '@angular/forms/signals';
 
 import { ExpensesService } from '../api/expenses';
 import { injectLookup } from '../api/lookup';
 import { Expense, ExpenseUpdate } from '../api/models';
 import { ApiError } from '../shared/api-error';
-import { sendFromForm } from '../shared/send-from-form';
+import { injectFormSender } from '../shared/send-from-form';
 import { ExpenseDraft, expenseSchema, FullExpenseFields, apiValuesOf } from './full-expense-fields';
 
 /** What the fields hold before the user touches them. `''` stands for no value. */
@@ -54,10 +45,10 @@ export class ExpenseForm {
   readonly saved = output<Expense>();
 
   private readonly expenses = inject(ExpensesService);
-  private readonly destroyRef = inject(DestroyRef);
   protected readonly lookup = injectLookup();
 
   private readonly model = linkedSignal(() => draftOf(this.expense()));
+  protected readonly sender = injectFormSender(this.model);
   protected readonly expenseForm = form(this.model, expenseSchema, {
     submission: { action: () => this.save() },
   });
@@ -72,7 +63,7 @@ export class ExpenseForm {
     const expense = this.expense();
     const body = changesOf(this.model(), expense);
     if (!Object.keys(body).length) return undefined;
-    return sendFromForm(this.expenses.update(expense.id, body), this.destroyRef, (saved) => {
+    return this.sender.send(this.expenses.update(expense.id, body), (saved) => {
       this.hasSaved.set(true);
       this.saved.emit(saved);
     });

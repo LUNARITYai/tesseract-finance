@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 
 import { Receipt } from '../api/models';
+import { FAILURES } from '../../testing/failures';
 import { aReading, aReceipt, anExpense } from '../../testing/fixtures';
 import { enter, field, messages, pickTags, submit } from '../../testing/form-controls';
 import { answerLookup } from '../../testing/lookup-requests';
@@ -221,6 +222,26 @@ describe('a Confirm the API rejects', () => {
     expect(messages(page())).toEqual([]);
     submit(page());
     await vi.waitFor(() => sent(api));
+  });
+
+  it.each(FAILURES)('sends again on the next press after $name', async (failure) => {
+    const { api, page, settle } = await openForm();
+
+    submit(page());
+    failure.fail(await vi.waitFor(() => sent(api)));
+    await settle();
+    expect(messages(page())).toEqual([failure.message]);
+
+    submit(page());
+    const retry = await vi.waitFor(() => sent(api));
+    TestBed.tick();
+    expect(messages(page())).toEqual([]);
+    retry.flush(anExpense({ id: 'e1', receipt_id: 'abc' }), {
+      status: 201,
+      statusText: 'Created',
+    });
+    await vi.waitFor(() => expect(expenseLink(page())).toBe('/expenses/e1'));
+    expect(page().querySelector('form')).toBeNull();
   });
 
   it('links to the Expense when the Receipt turns out to be confirmed already', async () => {

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { form, FormRoot } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 
@@ -7,7 +7,7 @@ import { injectLookup } from '../api/lookup';
 import { ExpenseCreate } from '../api/models';
 import { ApiError } from '../shared/api-error';
 import { DEFAULT_CURRENCY } from '../shared/expense-rules';
-import { sendFromForm } from '../shared/send-from-form';
+import { injectFormSender } from '../shared/send-from-form';
 import { ExpenseDraft, expenseSchema, FullExpenseFields, apiValuesOf } from './full-expense-fields';
 
 /** The date here and now, as a date input spells it. `toISOString` would give the UTC one. */
@@ -55,17 +55,17 @@ function bodyOf(draft: ExpenseDraft): ExpenseCreate {
 export class ExpenseNew {
   private readonly expenses = inject(ExpensesService);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
   protected readonly lookup = injectLookup();
 
   private readonly model = signal(blankDraft());
+  protected readonly sender = injectFormSender(this.model);
   protected readonly expenseForm = form(this.model, expenseSchema, {
     submission: { action: () => this.create() },
   });
 
   private create() {
     const request = this.expenses.create(bodyOf(this.model()));
-    return sendFromForm(request, this.destroyRef, (expense) => {
+    return this.sender.send(request, (expense) => {
       // In place of the form, so that Back does not lead to a blank one.
       void this.router.navigate(['/expenses', expense.id], { replaceUrl: true });
     });

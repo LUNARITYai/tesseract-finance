@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 
 import { Expense } from '../api/models';
 import { anExpense } from '../../testing/fixtures';
+import { FAILURES } from '../../testing/failures';
 import { enter, field, messages, pickTags, submit } from '../../testing/form-controls';
 import { answerLookup } from '../../testing/lookup-requests';
 import { renderRoute } from '../../testing/render-route';
@@ -213,6 +214,29 @@ describe('saving an Expense', () => {
     expect(messages(page())).toEqual(['Unknown category_id']);
     expect(field(page(), 'Amount').value).toBe('1.00');
     expect(save(page()).disabled).toBe(false);
+
+    enter(page(), 'Amount', '2.00');
+    await settle();
+    expect(messages(page())).toEqual([]);
+  });
+
+  it.each(FAILURES)('sends again on the next press after $name', async (failure) => {
+    const { api, page, settle } = await openExpense();
+
+    enter(page(), 'Amount', '1.00');
+    await settle();
+    submit(page());
+    failure.fail(await vi.waitFor(() => patch(api)));
+    await settle();
+    expect(messages(page())).toEqual([failure.message]);
+
+    submit(page());
+    const retry = await vi.waitFor(() => patch(api));
+    TestBed.tick();
+    expect(messages(page())).toEqual([]);
+    expect(retry.request.body).toEqual({ amount: '1.00' });
+    retry.flush(anExpense({ id: 'abc', amount: '1.00' }));
+    await vi.waitFor(() => expect(page().textContent).toContain('Saved.'));
   });
 
   it('locks the fields while the save is under way', async () => {

@@ -23,9 +23,7 @@
       <app-tag-select [formField]="confirmForm.tagIds" [tags]="lookup.tags()" />
     </label>
   </fieldset>
-  @for (error of confirmForm().errors(); track error) {
-    <p role="alert">{{ error.message }}</p>
-  }
+  <app-api-error [error]="sender.error()" />
   <button
     type="submit"
     [disabled]="confirmForm().submitting()"
