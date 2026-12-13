@@ -9,9 +9,7 @@
       [tags]="lookup.tags()"
     />
   </fieldset>
-  @for (error of expenseForm().errors(); track error) {
-    <p role="alert">{{ error.message }}</p>
-  }
+  <app-api-error [error]="sender.error()" />
   @if (hasSaved() && !changed()) {
     <p role="status">Saved.</p>
   }

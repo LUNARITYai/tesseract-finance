@@ -2,6 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 
+import { FAILURES } from '../../testing/failures';
 import { anExpense, anExpensePage } from '../../testing/fixtures';
 import { enter, field, messages, pickTags, submit } from '../../testing/form-controls';
 import { answerLookup } from '../../testing/lookup-requests';
@@ -166,8 +167,30 @@ describe('/expenses/new', () => {
 
     enter(page(), 'Amount', '2.00');
     await settle();
+    expect(messages(page())).toEqual([]);
     submit(page());
     expect((await post(api)).request.body).toMatchObject({ amount: '2.00' });
+  });
+
+  it.each(FAILURES)('sends again on the next press after $name', async (failure) => {
+    const { api, page, settle } = await openForm();
+
+    enter(page(), 'Amount', '1.00');
+    await settle();
+    submit(page());
+    failure.fail(await post(api));
+    await settle();
+    expect(messages(page())).toEqual([failure.message]);
+
+    submit(page());
+    const retry = await post(api);
+    TestBed.tick();
+    expect(messages(page())).toEqual([]);
+    retry.flush(anExpense({ id: 'abc' }), { status: 201, statusText: 'Created' });
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/expenses/abc'));
+    TestBed.tick();
+    api.expectOne(`${url}/abc`);
   });
 
   it('locks the form while the Expense is being created', async () => {
