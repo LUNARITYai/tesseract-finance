@@ -1,0 +1,80 @@
+<h1>Receipt</h1>
+
+<app-api-error [error]="request.error()" />
+
+@if (request.isLoading() && !receipt()) {
+  <p aria-busy="true">Loading the Receipt</p>
+}
+
+@if (receipt(); as current) {
+  <dl>
+    <dt>Status</dt>
+    <dd [attr.aria-busy]="current.status === 'pending' || current.status === 'processing'">
+      {{ current.status }}
+    </dd>
+    <!-- A pending Receipt can carry the error of an attempt that will be retried. -->
+    @if (current.status === 'failed') {
+      <dt>Error</dt>
+      <dd>{{ current.error }}</dd>
+    }
+  </dl>
+
+  @if (current.ocr_metadata; as ocr) {
+    <h2>Extraction</h2>
+    <dl>
+      <dt>Amount</dt>
+      <dd>
+        @if (ocr.extraction.amount; as amount) {
+          {{ amount }}
+        } @else {
+          <mark>not read</mark>
+        }
+      </dd>
+      <dt>Currency</dt>
+      <dd>
+        @if (ocr.extraction.currency; as currency) {
+          {{ currency }}
+        } @else {
+          <mark>not read</mark>
+        }
+      </dd>
+      <dt>Date</dt>
+      <dd>
+        @if (ocr.extraction.date; as date) {
+          {{ date }}
+        } @else {
+          <mark>not read</mark>
+        }
+      </dd>
+    </dl>
+  }
+
+  @if (current.raw_text !== null) {
+    <h2>Raw text</h2>
+    @if (current.raw_text) {
+      <pre>{{ current.raw_text }}</pre>
+    } @else {
+      <p>No text was read.</p>
+    }
+  }
+
+  @if (current.ocr_metadata; as ocr) {
+    <h2>OCR</h2>
+    <dl>
+      <dt>Mean word confidence</dt>
+      <dd>
+        {{
+          ocr.mean_word_confidence === null
+            ? 'no words found'
+            : (ocr.mean_word_confidence | number: '1.0-1')
+        }}
+      </dd>
+      <dt>Engine</dt>
+      <dd>{{ ocr.engine }}</dd>
+      <dt>Version</dt>
+      <dd>{{ ocr.engine_version }}</dd>
+      <dt>Languages</dt>
+      <dd>{{ ocr.languages }}</dd>
+    </dl>
+  }
+}

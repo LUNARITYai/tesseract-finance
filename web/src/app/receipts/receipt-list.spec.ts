@@ -93,12 +93,3 @@ describe('/receipts when the request fails', () => {
     expect(page().querySelector('[role="alert"]')?.textContent?.trim()).toBe(unreachable);
   });
 });
-
-describe('/receipts/:id', () => {
-  it('shows a placeholder naming the Receipt', async () => {
-    const { page, settle } = await renderRoute('/receipts/abc');
-    await settle();
-
-    expect(page().textContent).toContain('abc');
-  });
-});
