@@ -1,8 +1,28 @@
 <h1>Receipts</h1>
 
-<app-api-error [error]="receipts.error()" />
+<label>
+  Status
+  <select [formField]="filterForm.status">
+    <option value="">any</option>
+    @for (status of statuses; track status) {
+      <option [value]="status">{{ status }}</option>
+    }
+  </select>
+</label>
+<label>
+  Confirmed
+  <select [formField]="filterForm.confirmed">
+    <option value="">any</option>
+    <option value="true">yes</option>
+    <option value="false">no</option>
+  </select>
+</label>
 
-@if (receipts.isLoading()) {
+<app-api-error [error]="receipts.error()" />
+<app-api-error [error]="deleteError()" />
+
+<!-- Not isLoading(): that is also true while polling, which must not flash. -->
+@if (receipts.status() === 'loading') {
   <p aria-busy="true">Loading Receipts</p>
 }
 
@@ -15,6 +35,7 @@
           <th scope="col">Uploaded</th>
           <th scope="col">Status</th>
           <th scope="col">Confirmed</th>
+          <th scope="col">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -27,11 +48,19 @@
             </td>
             <td>{{ receipt.status }}</td>
             <td>{{ receipt.confirmed ? 'yes' : 'no' }}</td>
+            <td>
+              <app-confirm-delete
+                question="Delete this Receipt?"
+                [busy]="deleting().has(receipt.id)"
+                (confirmed)="delete(receipt.id)"
+              />
+            </td>
           </tr>
         }
       </tbody>
     </table>
+    <app-pager [total]="receipts.value().total" [limit]="pageSize" [(offset)]="offset" />
   } @else {
-    <p>No Receipts yet.</p>
+    <p>{{ filtered() ? 'No Receipts match these filters.' : 'No Receipts yet.' }}</p>
   }
 }
