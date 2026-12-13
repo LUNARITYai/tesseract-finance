@@ -14,8 +14,9 @@ class ImageFormat:
 
 _PNG = ImageFormat("image/png", "png")
 _JPEG = ImageFormat("image/jpeg", "jpg")
+_WEBP = ImageFormat("image/webp", "webp")
 # Pillow calls a JPEG with extra frames, as some phone cameras write it, MPO.
-_FORMATS = {"PNG": _PNG, "JPEG": _JPEG, "MPO": _JPEG}
+_FORMATS = {"PNG": _PNG, "JPEG": _JPEG, "MPO": _JPEG, "WEBP": _WEBP}
 
 
 class UnsupportedImageError(Exception):
@@ -28,10 +29,13 @@ class ImageTooLargeError(Exception):
 
 def detect_format(data: bytes) -> ImageFormat:
     try:
-        with Image.open(BytesIO(data), formats=("PNG", "JPEG")) as image:
+        with Image.open(BytesIO(data), formats=("PNG", "JPEG", "WEBP")) as image:
             # Pillow itself only warns until the limit is passed twice over.
             if image.width * image.height > Image.MAX_IMAGE_PIXELS:
                 raise ImageTooLargeError
+            # A broken WebP can have a sound header: only decoding (the first frame) tells.
+            if image.format == "WEBP":
+                image.load()
             return _FORMATS[image.format]
     except Image.DecompressionBombError as exc:
         raise ImageTooLargeError from exc

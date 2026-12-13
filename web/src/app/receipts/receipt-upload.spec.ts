@@ -44,6 +44,24 @@ describe('uploading a Receipt on /receipts', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/receipts/new-id'));
   });
 
+  it('offers PNG, JPEG and WebP in the file dialog', async () => {
+    const { page } = await openReceipts();
+
+    const input = page().querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.accept.split(',')).toEqual(['image/png', 'image/jpeg', 'image/webp']);
+  });
+
+  it('previews a chosen WebP photo', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:webp');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const { page, settle } = await openReceipts();
+
+    pick(page(), new File(['bytes'], 'lidl.webp', { type: 'image/webp' }));
+    await settle();
+
+    expect(page().querySelector('img')?.getAttribute('src')).toBe('blob:webp');
+  });
+
   it('previews the chosen photo and lets go of it when another is chosen', async () => {
     const create = vi.spyOn(URL, 'createObjectURL');
     create.mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second');
@@ -65,7 +83,7 @@ describe('uploading a Receipt on /receipts', () => {
 
   it.each([
     [413, 'request_entity_too_large', 'The file is larger than 10 MB'],
-    [415, 'unsupported_media_type', 'Only PNG and JPEG images are accepted'],
+    [415, 'unsupported_media_type', 'Only PNG, JPEG and WebP images are accepted'],
   ])('shows why a %i upload was rejected and stays on the page', async (status, code, detail) => {
     const { api, page, settle } = await openReceipts();
     const alert = () => page().querySelector('[role="alert"]')?.textContent?.trim();

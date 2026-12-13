@@ -142,8 +142,8 @@ Primary key `(expense_id, tag_id)`. A tag attached to an expense must belong to 
 |---------------|--------------|---------------------------------------------------------|
 | id            | uuid PK      |                                                         |
 | user_id       | uuid FK      | not null                                                |
-| file_path     | text         | storage key `{user_id}/{receipt_id}.{ext}`, `ext` is `png` or `jpg` |
-| content_type  | varchar(50)  | `image/png` or `image/jpeg`, from the detected format   |
+| file_path     | text         | storage key `{user_id}/{receipt_id}.{ext}`, `ext` is `png`, `jpg` or `webp` |
+| content_type  | varchar(50)  | `image/png`, `image/jpeg` or `image/webp`, from the detected format |
 | status        | varchar(20)  | `pending`, `processing`, `done` or `failed` (`CHECK` constraint) |
 | raw_text      | text         | nullable, Tesseract output                              |
 | ocr_metadata  | jsonb        | nullable, see section 8.4                               |
@@ -232,7 +232,7 @@ A receipt of another user is `404` on every endpoint.
   { "id": "c0ff...", "status": "pending" }
   ```
   - A file larger than `MAX_UPLOAD_MB` (default 10) → `413`. The request body is cut off while it arrives, once it passes the limit plus 64 KiB for the multipart envelope.
-  - Only PNG and JPEG pass, as detected by Pillow; the client's file name and content type are ignored. Anything else, including HEIC and WebP, → `415`. Multi-frame JPEG (MPO, written by some phones) counts as JPEG.
+  - Only PNG, JPEG and WebP pass, as detected by Pillow; the client's file name and content type are ignored. Anything else, including HEIC, → `415`. Multi-frame JPEG (MPO, written by some phones) counts as JPEG, and an animated WebP is accepted: only its first frame is read. A WebP is also decoded here, because a broken one can have a sound header. The bytes are stored as uploaded.
   - More pixels than Pillow's decompression-bomb limit (about 89 MP) → `400`, code `image_too_large`.
   - The file is saved first. Then one transaction inserts the receipt and enqueues the reading job. If that fails, the file is deleted (best effort).
   - (The draft's `POST /expenses/upload-receipt` is renamed, because the upload creates a receipt, not an expense.)

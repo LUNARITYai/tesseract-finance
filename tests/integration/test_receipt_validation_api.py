@@ -1,6 +1,6 @@
 """Uploads that are rejected before anything is stored."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tesseract_finance.config import get_settings
 from tesseract_finance.models import Receipt
-from tests.images import image_bytes, png_claiming_size, png_with_oversized_text
+from tests.images import (
+    image_bytes,
+    png_claiming_size,
+    png_with_oversized_text,
+    webp_claiming_size,
+    webp_with_broken_pixels,
+)
 from tests.receipts import URL, stored_files, upload
 
 MB = 1024 * 1024
@@ -100,7 +106,6 @@ async def test_a_huge_upload_is_413_without_reading_it_all(
 @pytest.mark.parametrize(
     "data",
     [
-        pytest.param(image_bytes("WEBP"), id="webp"),
         pytest.param(image_bytes("GIF"), id="gif"),
         pytest.param(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", id="heic"),
         pytest.param(b"just some text", id="text"),
@@ -108,28 +113,38 @@ async def test_a_huge_upload_is_413_without_reading_it_all(
         pytest.param(image_bytes("PNG")[:20], id="png-cut-in-its-header"),
         pytest.param(image_bytes("JPEG")[:30], id="jpeg-cut-in-its-header"),
         pytest.param(png_with_oversized_text(), id="png-with-oversized-text"),
+        pytest.param(image_bytes("WEBP")[:20], id="webp-cut-in-its-header"),
+        pytest.param(image_bytes("WEBP")[:-1], id="webp-cut-short"),
+        pytest.param(webp_with_broken_pixels(), id="webp-with-broken-pixels"),
     ],
 )
-async def test_anything_but_png_or_jpeg_is_415_whatever_the_client_claims(
+async def test_anything_but_a_png_jpeg_or_webp_image_is_415_whatever_the_client_claims(
     api_a: AsyncClient, session: AsyncSession, storage_dir: Path, data: bytes
 ) -> None:
     response = await upload(api_a, data, name="photo.jpg", content_type="image/jpeg")
 
     await assert_rejected(response, 415, "unsupported_media_type", session, storage_dir)
+    assert response.json()["detail"] == "Only PNG, JPEG and WebP images are accepted"
 
 
+@pytest.mark.parametrize("claiming_size", [png_claiming_size, webp_claiming_size])
 @pytest.mark.parametrize(
     ("width", "height"),
     [
         # Over the limit Pillow only warns; over twice the limit it raises by itself.
         pytest.param(10_000, 10_000, id="100-megapixels"),
-        pytest.param(20_000, 10_000, id="200-megapixels"),
+        pytest.param(16_000, 12_000, id="192-megapixels"),
     ],
 )
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 async def test_too_many_pixels_is_400_image_too_large(
-    api_a: AsyncClient, session: AsyncSession, storage_dir: Path, width: int, height: int
+    api_a: AsyncClient,
+    session: AsyncSession,
+    storage_dir: Path,
+    claiming_size: Callable[[int, int], bytes],
+    width: int,
+    height: int,
 ) -> None:
-    response = await upload(api_a, png_claiming_size(width, height))
+    response = await upload(api_a, claiming_size(width, height))
 
     await assert_rejected(response, 400, "image_too_large", session, storage_dir)
