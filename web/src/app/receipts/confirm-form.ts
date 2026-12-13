@@ -20,15 +20,13 @@ import { CategorySelect } from '../shared/category-select';
 import {
   amountRule,
   currencyRule,
+  DEFAULT_CURRENCY,
   descriptionRule,
   normalizeCurrency,
 } from '../shared/expense-rules';
 import { ExpenseFields } from '../shared/expense-fields';
 import { sendFromForm } from '../shared/send-from-form';
 import { TagSelect } from '../shared/tag-select';
-
-/** What the API assumes when no currency is sent. */
-const DEFAULT_CURRENCY = 'PLN';
 
 /** What the fields hold before the user touches them. */
 function seedOf({ ocr_metadata }: Receipt) {

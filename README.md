@@ -43,8 +43,9 @@ Compose worker runs with it too.
 
 ### Test UI
 
-A small Angular app in [web/](web) for trying the API by hand. It needs Node 24.15+ or 26+ and an
-API on `localhost:8000`, started either way above:
+A small Angular app in [web/](web) for trying the API by hand: Receipts can be uploaded and
+Confirmed, and Expenses can be edited, deleted and also added by hand, without a Receipt. It needs
+Node 24.15+ or 26+ and an API on `localhost:8000`, started either way above:
 
 ```bash
 cd web
