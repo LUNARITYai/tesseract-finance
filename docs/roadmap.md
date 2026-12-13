@@ -24,6 +24,7 @@ We follow the mattpocock-skills flow:
 | M3 Categories & tags | Classify and label expenses, filter the expense list | Relations, partial unique indexes, data migrations, query building | [#21](https://github.com/LUNARITYai/tesseract-finance/issues/21) | Done (#25) |
 | M4 Receipts & OCR | Upload a Receipt photo, get an Extraction, confirm it into an Expense | Background jobs (procrastinate), file storage, Tesseract | [#27](https://github.com/LUNARITYai/tesseract-finance/issues/27) | Done |
 | M4.5 Test UI | Try Receipts and Expenses in a small Angular app, to judge OCR on real receipts | Angular: standalone components, signals, HttpClient, forms, Vitest | [#40](https://github.com/LUNARITYai/tesseract-finance/issues/40) | In progress |
+| M4.6 Receipt photos | Upload WebP Receipts, and see a Receipt's photo in the test UI | Serving stored files over HTTP, safe response headers | [#51](https://github.com/LUNARITYai/tesseract-finance/issues/51) | In progress |
 | M5 Auth | Register, log in, JWT on every endpoint | Password hashing, JWT, dependency swapping | Not written yet | Next |
 | M6 MCP (optional) | Manage expenses from an MCP client | TypeScript MCP server over a REST API | Not written yet | Planned |
 

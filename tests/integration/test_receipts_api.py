@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tesseract_finance.deps import get_current_user, get_storage
 from tesseract_finance.models import Receipt, User
 from tests.conftest import ClientFactory
-from tests.images import image_bytes
+from tests.images import animated_webp, image_bytes
 from tests.receipts import URL, StorageThatCannotDelete, stored_files, upload
 
 
@@ -32,10 +32,21 @@ async def test_upload_is_accepted_as_pending(api_a: AsyncClient) -> None:
 
 
 @pytest.mark.parametrize(
-    ("image_format", "extension"), [("PNG", "png"), ("JPEG", "jpg"), ("MPO", "jpg")]
+    ("image_format", "extension", "content_type"),
+    [
+        ("PNG", "png", "image/png"),
+        ("JPEG", "jpg", "image/jpeg"),
+        ("MPO", "jpg", "image/jpeg"),
+        ("WEBP", "webp", "image/webp"),
+    ],
 )
 async def test_upload_stores_the_file_under_user_and_receipt_id(
-    api_a: AsyncClient, user_a: User, storage_dir: Path, image_format: str, extension: str
+    api_a: AsyncClient,
+    user_a: User,
+    storage_dir: Path,
+    image_format: str,
+    extension: str,
+    content_type: str,
 ) -> None:
     data = image_bytes(image_format)
 
@@ -46,6 +57,14 @@ async def test_upload_stores_the_file_under_user_and_receipt_id(
     key = f"{user_a.id}/{response.json()['id']}.{extension}"
     assert stored_files(storage_dir) == [key]
     assert (storage_dir / key).read_bytes() == data
+    receipt = await api_a.get(f"{URL}/{response.json()['id']}")
+    assert receipt.json()["content_type"] == content_type
+
+
+async def test_an_animated_webp_is_accepted(api_a: AsyncClient) -> None:
+    response = await upload(api_a, animated_webp())
+
+    assert response.status_code == 202, response.text
 
 
 async def test_upload_defers_exactly_one_job_for_the_receipt(

@@ -59,7 +59,7 @@ async def upload_receipt(file: UploadFile, service: Service) -> ReceiptAccepted:
         ) from None
     except UnsupportedImageError:
         raise HTTPException(
-            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only PNG and JPEG images are accepted"
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only PNG, JPEG and WebP images are accepted"
         ) from None
     return ReceiptAccepted.model_validate(receipt)
 

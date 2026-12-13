@@ -53,6 +53,7 @@ def main() -> None:
     receipts.mkdir(parents=True, exist_ok=True)
     render(ENGLISH).save(receipts / "english.png")
     render(POLISH).save(receipts / "polish.png")
+    render(ENGLISH).save(receipts / "english.webp", quality=95)
 
     # As a phone held sideways stores it: the pixels lie on their side and EXIF orientation 6
     # says to turn them 90 degrees clockwise.
@@ -60,6 +61,7 @@ def main() -> None:
     exif[ExifTags.Base.Orientation] = 6
     sideways = render(ENGLISH).transpose(Image.Transpose.ROTATE_90)
     sideways.save(receipts / "english_sideways.jpg", quality=95, exif=exif)
+    sideways.save(receipts / "english_sideways.webp", quality=95, exif=exif)
 
 
 if __name__ == "__main__":

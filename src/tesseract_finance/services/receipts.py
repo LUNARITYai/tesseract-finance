@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
@@ -53,7 +54,7 @@ class ReceiptService:
         self.storage = storage
 
     async def upload(self, data: bytes) -> Receipt:
-        image = detect_format(data)
+        image = await asyncio.to_thread(detect_format, data)  # may decode the pixels
         receipt_id = uuid.uuid4()
         receipt = Receipt(
             id=receipt_id,
