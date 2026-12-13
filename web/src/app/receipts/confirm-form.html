@@ -1,0 +1,36 @@
+<h2>Confirm</h2>
+
+<app-api-error [error]="lookup.error()" />
+
+<form [formRoot]="confirmForm">
+  <!-- The answer replaces the form, so nothing may be typed while it is on its way. -->
+  <fieldset [disabled]="confirmForm().submitting()">
+    <app-expense-fields
+      [amount]="confirmForm.amount"
+      [currency]="confirmForm.currency"
+      [date]="confirmForm.date"
+      [description]="confirmForm.description"
+    />
+    <label>
+      Category
+      <app-category-select
+        [formField]="confirmForm.categoryId"
+        [categories]="lookup.categories()"
+      />
+    </label>
+    <label>
+      Tags
+      <app-tag-select [formField]="confirmForm.tagIds" [tags]="lookup.tags()" />
+    </label>
+  </fieldset>
+  @for (error of confirmForm().errors(); track error) {
+    <p role="alert">{{ error.message }}</p>
+  }
+  <button
+    type="submit"
+    [disabled]="confirmForm().submitting()"
+    [attr.aria-busy]="confirmForm().submitting()"
+  >
+    Confirm
+  </button>
+</form>

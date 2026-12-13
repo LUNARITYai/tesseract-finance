@@ -45,6 +45,33 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v6 # the API types are generated from the Python app
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - run: uv sync --locked
+      - run: npm ci
+      - run: npm run lint
+      - name: Check that the generated API types are up to date
+        run: |
+          npm run api:types
+          git diff --exit-code -- openapi.json src/app/api/schema.d.ts
+      - run: npm test -- --watch=false
+      - run: npm run build
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15

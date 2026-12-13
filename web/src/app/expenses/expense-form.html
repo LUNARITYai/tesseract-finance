@@ -1,0 +1,45 @@
+<app-api-error [error]="lookup.error()" />
+
+<form [formRoot]="expenseForm">
+  <!-- The answer replaces the fields, so nothing may be typed while it is on its way. -->
+  <fieldset [disabled]="expenseForm().submitting()">
+    <app-expense-fields
+      [amount]="expenseForm.amount"
+      [currency]="expenseForm.currency"
+      [date]="expenseForm.date"
+      [description]="expenseForm.description"
+    />
+    <label>
+      Source URL
+      <input type="text" [formField]="expenseForm.sourceUrl" />
+    </label>
+    <label>
+      <input type="checkbox" [formField]="expenseForm.isPlanned" />
+      Planned
+    </label>
+    <label>
+      Category
+      <app-category-select
+        [formField]="expenseForm.categoryId"
+        [categories]="lookup.categories()"
+      />
+    </label>
+    <label>
+      Tags
+      <app-tag-select [formField]="expenseForm.tagIds" [tags]="lookup.tags()" />
+    </label>
+  </fieldset>
+  @for (error of expenseForm().errors(); track error) {
+    <p role="alert">{{ error.message }}</p>
+  }
+  @if (hasSaved() && !changed()) {
+    <p role="status">Saved.</p>
+  }
+  <button
+    type="submit"
+    [disabled]="!changed() || expenseForm().submitting()"
+    [attr.aria-busy]="expenseForm().submitting()"
+  >
+    Save
+  </button>
+</form>
