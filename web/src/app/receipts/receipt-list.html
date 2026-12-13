@@ -1,0 +1,37 @@
+<h1>Receipts</h1>
+
+<app-api-error [error]="receipts.error()" />
+
+@if (receipts.isLoading()) {
+  <p aria-busy="true">Loading Receipts</p>
+}
+
+<!-- value() throws while the resource is in error, so always ask hasValue() first. -->
+@if (receipts.hasValue()) {
+  @if (receipts.value().items.length) {
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Uploaded</th>
+          <th scope="col">Status</th>
+          <th scope="col">Confirmed</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (receipt of receipts.value().items; track receipt.id) {
+          <tr>
+            <td>
+              <a [routerLink]="['/receipts', receipt.id]">
+                {{ receipt.created_at | date: 'yyyy-MM-dd HH:mm' }}
+              </a>
+            </td>
+            <td>{{ receipt.status }}</td>
+            <td>{{ receipt.confirmed ? 'yes' : 'no' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p>No Receipts yet.</p>
+  }
+}

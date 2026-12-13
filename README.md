@@ -41,6 +41,34 @@ must see the same stored files. Start both from the repo root: the default `STOR
 `--delete-jobs=successful` keeps the every-minute periodic task from filling the job table; the
 Compose worker runs with it too.
 
+### Test UI
+
+A small Angular app in [web/](web) for trying the API by hand. It needs Node 24.15+ or 26+ and an
+API on `localhost:8000`, started either way above:
+
+```bash
+cd web
+npm ci
+npm start   # http://localhost:4200
+```
+
+The dev server forwards `/api/*` to `localhost:8000` ([web/proxy.conf.json](web/proxy.conf.json)).
+
+The API's TypeScript types are generated. After changing a route or a schema, run this in `web/`
+and commit both files it writes (`openapi.json` and `src/app/api/schema.d.ts`), or CI fails:
+
+```bash
+npm run api:types   # needs uv; no server or database
+```
+
+To check the test UI the way CI does, also in `web/`:
+
+```bash
+npm run lint
+npm test -- --watch=false
+npm run build
+```
+
 ### Test and lint
 
 Tests need the Compose Postgres on `localhost:5434`:
