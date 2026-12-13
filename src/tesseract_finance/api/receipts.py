@@ -97,10 +97,10 @@ async def get_receipt(receipt_id: uuid.UUID, service: Service) -> ReceiptRead:
     responses={200: {"content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}},
 )
 async def get_receipt_image(receipt_id: uuid.UUID, service: Service) -> Response:
-    data, content_type = found(await service.image(receipt_id))
+    image = found(await service.image(receipt_id))
     return Response(
-        data,
-        media_type=content_type,
+        image.data,
+        media_type=image.content_type,
         # Never anything but that image to the browser, and never kept by a shared cache.
         headers={
             "Content-Disposition": "inline",

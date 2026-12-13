@@ -255,6 +255,7 @@ A receipt of another user is `404` on every endpoint.
 - `GET /api/v1/receipts` → paginated list of receipt objects, newest `created_at` first. Filters: `status`, `confirmed` (`true|false`).
 - `GET /api/v1/receipts/{id}/image` → `200` with the stored photo, in any status, or `404`.
   - The body is the uploaded bytes and `Content-Type` is the receipt's `content_type`. The receipt object carries no URL: the client builds it from the id.
+  - EXIF orientation is left to the browser, since the stored bytes are served unchanged. Known limitation: Chrome applies the tag of a JPEG, but not of a WebP, so a WebP stored sideways is shown sideways on the Receipt page. It is still read upright (section 8.3).
   - `Content-Disposition: inline` and `X-Content-Type-Options: nosniff`, so a browser never treats the upload as anything but that image. `Cache-Control: private`.
   - A missing stored file is a `404` too, and is logged.
 - `POST /api/v1/receipts/{id}/confirm` → `201` expense.

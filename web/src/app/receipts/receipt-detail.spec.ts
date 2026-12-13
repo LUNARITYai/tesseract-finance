@@ -9,9 +9,11 @@ import { renderRoute } from '../../testing/render-route';
 /** `/receipts/abc` once the API has answered with `receipt`. */
 async function openReceipt(receipt: Partial<Receipt>) {
   const rendered = await renderRoute('/receipts/abc');
-  rendered.api.expectOne('/api/v1/receipts/abc').flush(aReceipt({ id: 'abc', ...receipt }));
-  // A read Receipt shows the Confirm form, which asks for Categories and Tags.
-  await vi.waitFor(() => answerLookup(rendered.api));
+  const answered = aReceipt({ id: 'abc', ...receipt });
+  rendered.api.expectOne('/api/v1/receipts/abc').flush(answered);
+  // Only a Receipt that can be Confirmed has the form, which asks for Categories and Tags.
+  const read = answered.status === 'done' || answered.status === 'failed';
+  if (read && !answered.expense_id) await vi.waitFor(() => answerLookup(rendered.api));
   await rendered.settle();
   return rendered;
 }
@@ -178,17 +180,6 @@ describe('/receipts/:id while the Receipt is being read', () => {
 describe('the photo on /receipts/:id', () => {
   const photo = (page: HTMLElement) => page.querySelector('img');
 
-  async function open(receipt: Partial<Receipt>) {
-    const rendered = await renderRoute('/receipts/abc');
-    const answered = aReceipt({ id: 'abc', ...receipt });
-    rendered.api.expectOne('/api/v1/receipts/abc').flush(answered);
-    // Only a Receipt that can be Confirmed has the form, which asks for Categories and Tags.
-    const read = answered.status === 'done' || answered.status === 'failed';
-    if (read && !answered.expense_id) await vi.waitFor(() => answerLookup(rendered.api));
-    await rendered.settle();
-    return rendered;
-  }
-
   it.each<[string, Partial<Receipt>]>([
     ['pending', { status: 'pending' }],
     ['processing', { status: 'processing' }],
@@ -196,7 +187,7 @@ describe('the photo on /receipts/:id', () => {
     ['failed', { status: 'failed' }],
     ['confirmed', { status: 'done', confirmed: true, expense_id: 'e1' }],
   ])('is shown for a %s Receipt, linked to full size', async (_, receipt) => {
-    const { page } = await open(receipt);
+    const { page } = await openReceipt(receipt);
 
     expect(photo(page())?.getAttribute('src')).toBe('/api/v1/receipts/abc/image');
     expect(photo(page())?.getAttribute('alt')).toBe('Receipt photo');
@@ -207,7 +198,7 @@ describe('the photo on /receipts/:id', () => {
   });
 
   it('is replaced by a message when it cannot be loaded', async () => {
-    const { page, settle } = await open({ status: 'pending' });
+    const { page, settle } = await openReceipt({ status: 'pending' });
 
     photo(page())!.dispatchEvent(new Event('error'));
     await settle();
@@ -217,7 +208,7 @@ describe('the photo on /receipts/:id', () => {
   });
 
   it('starts over on another Receipt', async () => {
-    const { api, page, settle } = await open({ status: 'pending' });
+    const { api, page, settle } = await openReceipt({ status: 'pending' });
     photo(page())!.dispatchEvent(new Event('error'));
     await settle();
 
