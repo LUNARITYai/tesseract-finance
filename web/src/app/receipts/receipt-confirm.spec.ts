@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 
 import { Receipt } from '../api/models';
 import { aReading, aReceipt, anExpense } from '../../testing/fixtures';
+import { enter, field, messages, pickTags, submit } from '../../testing/form-controls';
 import { answerLookup } from '../../testing/lookup-requests';
 import { renderRoute } from '../../testing/render-route';
 
@@ -19,42 +20,12 @@ async function openForm(receipt: Partial<Receipt> = {}) {
   return rendered;
 }
 
-type Control = HTMLInputElement | HTMLSelectElement;
-
-function field<E extends Control = HTMLInputElement>(page: HTMLElement, label: string) {
-  const match = [...page.querySelectorAll('label')].find((l) =>
-    l.textContent?.trim().startsWith(label),
-  );
-  return match!.querySelector('input, select') as E;
-}
-
-/** Types or picks a value the way a user does, firing the event the control listens to. */
-function enter(page: HTMLElement, label: string, value: string) {
-  const control = field<Control>(page, label);
-  control.value = value;
-  control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
-}
-
-function pickTags(page: HTMLElement, ...ids: string[]) {
-  const select = field<HTMLSelectElement>(page, 'Tags');
-  for (const option of select.options) option.selected = ids.includes(option.value);
-  select.dispatchEvent(new Event('change'));
-}
-
-function submit(page: HTMLElement) {
-  page.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
-}
-
 const confirmUrl = '/api/v1/receipts/abc/confirm';
 
 /** The body of the Confirm request the page is waiting on. */
 function sent(api: HttpTestingController) {
   return api.expectOne({ method: 'POST', url: confirmUrl });
 }
-
-/** The validation and API messages on the form. */
-const messages = (page: HTMLElement) =>
-  [...page.querySelectorAll('form small, form [role="alert"]')].map((m) => m.textContent!.trim());
 
 const expenseLink = (page: HTMLElement) =>
   page.querySelector('a[href^="/expenses/"]')?.getAttribute('href');

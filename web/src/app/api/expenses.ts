@@ -1,11 +1,12 @@
-import { httpResource } from '@angular/common/http';
-import { Service } from '@angular/core';
+import { HttpClient, httpResource } from '@angular/common/http';
+import { inject, Service, Signal } from '@angular/core';
 
-import { ExpensePage, ExpenseQuery } from './models';
+import { Expense, ExpensePage, ExpenseQuery, ExpenseUpdate } from './models';
 
 /** Every Expense request the UI makes. */
 @Service()
 export class ExpensesService {
+  private readonly http = inject(HttpClient);
   private readonly url = '/api/v1/expenses';
 
   /**
@@ -20,5 +21,20 @@ export class ExpensesService {
         Object.entries(query()).filter(([, value]) => value !== undefined && value !== null),
       ) as Record<string, string | number | boolean>,
     }));
+  }
+
+  /** One Expense, fetched again when `id` changes. Call it from an injection context. */
+  get(id: Signal<string>) {
+    return httpResource<Expense>(() => `${this.url}/${id()}`);
+  }
+
+  /** Changes only the fields the body has. Sent on subscribe. */
+  update(id: string, body: ExpenseUpdate) {
+    return this.http.patch<Expense>(`${this.url}/${id}`, body);
+  }
+
+  /** Deletes the Expense. Its Receipt, if it has one, stays. Sent on subscribe. */
+  delete(id: string) {
+    return this.http.delete<void>(`${this.url}/${id}`);
   }
 }

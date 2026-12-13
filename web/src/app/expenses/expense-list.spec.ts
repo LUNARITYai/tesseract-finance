@@ -308,12 +308,3 @@ describe('/expenses pagination', () => {
     expect(queryOf(api.expectOne(isExpenseList))).toEqual({ limit: '20', offset: '0' });
   });
 });
-
-describe('/expenses/:id', () => {
-  it('shows a placeholder naming the Expense', async () => {
-    const { page, settle } = await renderRoute('/expenses/abc');
-    await settle();
-
-    expect(page().textContent).toContain('abc');
-  });
-});

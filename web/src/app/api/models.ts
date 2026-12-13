@@ -23,6 +23,7 @@ export interface ReceiptQuery {
 export type Category = Schemas['CategoryRead'];
 export type Tag = Schemas['TagRead'];
 export type Expense = Schemas['ExpenseRead'];
+export type ExpenseUpdate = Schemas['ExpenseUpdate'];
 export type ExpensePage = Schemas['Page_ExpenseRead_'];
 /** The query parameters of the Expense list. Leave unset filters out: `undefined` is sent as text. */
 export type ExpenseQuery = NonNullable<
