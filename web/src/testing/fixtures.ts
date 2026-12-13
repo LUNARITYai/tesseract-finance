@@ -1,4 +1,12 @@
-import { OcrMetadata, Receipt, ReceiptPage } from '../app/api/models';
+import {
+  Category,
+  Expense,
+  ExpensePage,
+  OcrMetadata,
+  Receipt,
+  ReceiptPage,
+  Tag,
+} from '../app/api/models';
 
 export function aReceipt(overrides: Partial<Receipt> = {}): Receipt {
   return {
@@ -18,6 +26,36 @@ export function aReceipt(overrides: Partial<Receipt> = {}): Receipt {
 
 export function aReceiptPage(items: Receipt[]): ReceiptPage {
   return { items, total: items.length, limit: 20, offset: 0 };
+}
+
+export function anExpense(overrides: Partial<Expense> = {}): Expense {
+  return {
+    id: '22222222-2222-2222-2222-222222222222',
+    amount: '12.50',
+    currency: 'PLN',
+    date: '2026-12-12',
+    description: null,
+    source_url: null,
+    is_planned: false,
+    category_id: null,
+    tags: [],
+    receipt_id: null,
+    created_at: '2026-12-12T10:00:00Z',
+    updated_at: '2026-12-12T10:00:00Z',
+    ...overrides,
+  };
+}
+
+export function anExpensePage(items: Expense[], overrides: Partial<ExpensePage> = {}): ExpensePage {
+  return { items, total: items.length, limit: 20, offset: 0, ...overrides };
+}
+
+export function aCategory(overrides: Partial<Category> = {}): Category {
+  return { id: 'groceries', name: 'Groceries', is_global: true, ...overrides };
+}
+
+export function aTag(overrides: Partial<Tag> = {}): Tag {
+  return { id: 'trip', name: 'Trip', created_at: '2026-12-01T10:00:00Z', ...overrides };
 }
 
 export function aReading(overrides: Partial<OcrMetadata> = {}): OcrMetadata {

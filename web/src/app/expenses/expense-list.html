@@ -1,0 +1,116 @@
+<h1>Expenses</h1>
+
+<form [formRoot]="filterForm">
+  <div class="filters">
+    <label>
+      From
+      <input type="date" [formField]="filterForm.start_date" />
+    </label>
+    <label>
+      To
+      <input type="date" [formField]="filterForm.end_date" />
+    </label>
+    <label>
+      Category
+      <select [formField]="filterForm.category_id">
+        <option value="">Any</option>
+        @for (category of lookup.categories(); track category.id) {
+          <option [value]="category.id">{{ category.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Tag
+      <select [formField]="filterForm.tag_id">
+        <option value="">Any</option>
+        @for (tag of lookup.tags(); track tag.id) {
+          <option [value]="tag.id">{{ tag.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Currency
+      <input type="text" [formField]="filterForm.currency" />
+      @for (error of filterForm.currency().errors(); track error) {
+        <small>{{ error.message }}</small>
+      }
+    </label>
+    <label>
+      Planned
+      <select [formField]="filterForm.is_planned">
+        <option value="">Any</option>
+        <option value="true">Yes</option>
+        <option value="false">No</option>
+      </select>
+    </label>
+  </div>
+  <button type="submit">Apply filters</button>
+  <button type="button" class="secondary" (click)="clearFilters()">Clear</button>
+</form>
+
+<app-api-error [error]="expenses.error()" />
+<app-api-error [error]="lookup.error()" />
+
+@if (expenses.isLoading()) {
+  <p aria-busy="true">Loading Expenses</p>
+}
+
+@if (expenses.hasValue()) {
+  @if (expenses.value().items.length) {
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Amount</th>
+          <th scope="col">Category</th>
+          <th scope="col">Tags</th>
+          <th scope="col">Description</th>
+          <th scope="col">Receipt</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (expense of expenses.value().items; track expense.id) {
+          <tr>
+            <td>
+              <a [routerLink]="['/expenses', expense.id]">{{ expense.date }}</a>
+            </td>
+            <td>{{ expense.amount }} {{ expense.currency }}</td>
+            <td>{{ lookup.categoryName(expense.category_id) }}</td>
+            <td>{{ tagNames(expense) }}</td>
+            <td>{{ expense.description }}</td>
+            <td>
+              @if (expense.receipt_id) {
+                <a [routerLink]="['/receipts', expense.receipt_id]">Receipt</a>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p>{{ pages()?.first }}–{{ pages()?.last }} of {{ pages()?.total }}</p>
+  } @else if (expenses.value().total) {
+    <p>No Expenses on this page. {{ expenses.value().total }} in total.</p>
+  } @else {
+    <p>No Expenses found.</p>
+  }
+}
+
+@if (pages(); as pages) {
+  <!-- A `null` offset removes the parameter, so the first page has a clean URL. -->
+  @if (pages.previous !== null) {
+    <a
+      [routerLink]="['/expenses']"
+      [queryParams]="{ offset: pages.previous || null }"
+      queryParamsHandling="merge"
+      >Previous</a
+    >
+  }
+  @if (pages.next !== null) {
+    <a
+      [routerLink]="['/expenses']"
+      [queryParams]="{ offset: pages.next }"
+      queryParamsHandling="merge"
+      >Next</a
+    >
+  }
+}
