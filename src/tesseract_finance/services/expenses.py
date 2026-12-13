@@ -34,11 +34,21 @@ class ExpenseService:
             raise UnknownCategoryError
 
     async def create(self, data: ExpenseCreate) -> Expense:
+        expense = await self.add(data)
+        await self.session.commit()
+        return expense
+
+    async def add(self, data: ExpenseCreate) -> Expense:
+        """``create`` without the commit, for a caller that writes more in the same transaction."""
         await self._ensure_category_visible(data.category_id)
         tags = await self._resolve_tags(data.tag_ids)
-        expense = Expense(user_id=self.user_id, tags=tags, **data.model_dump(exclude={"tag_ids"}))
+        expense = Expense(
+            user_id=self.user_id,
+            tags=tags,
+            receipt=None,  # loaded, so that reading ``receipt_id`` needs no query
+            **data.model_dump(exclude={"tag_ids"}),
+        )
         self.session.add(expense)
-        await self.session.commit()
         return expense
 
     async def _resolve_tags(self, tag_ids: Sequence[uuid.UUID]) -> list[Tag]:

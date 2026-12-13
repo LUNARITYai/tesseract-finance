@@ -7,6 +7,9 @@ from sqlalchemy.engine import make_url
 from tesseract_finance.config import get_settings
 from tests.conftest import ROOT, ensure_database
 
+# Our first revision. "<it>@base" downgrades our branch only: procrastinate's is irreversible.
+FIRST_REVISION = "8c32209ca5db"
+
 
 def migrate_database_url() -> str:
     url = make_url(get_settings().database_url)
@@ -35,7 +38,7 @@ async def test_migrations_roundtrip_and_match_models() -> None:
     url = migrate_database_url()
     await ensure_database(url)
 
-    await alembic("upgrade", "head", database_url=url)
-    await alembic("downgrade", "base", database_url=url)
-    await alembic("upgrade", "head", database_url=url)
+    await alembic("upgrade", "heads", database_url=url)
+    await alembic("downgrade", f"{FIRST_REVISION}@base", database_url=url)
+    await alembic("upgrade", "heads", database_url=url)
     await alembic("check", database_url=url)

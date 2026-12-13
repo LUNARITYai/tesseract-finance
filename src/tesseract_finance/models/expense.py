@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tesseract_finance.models.base import Base, Timestamps
+from tesseract_finance.models.receipt import Receipt
 from tesseract_finance.models.tag import Tag
 
 expense_tags = Table(
@@ -48,6 +49,12 @@ class Expense(Timestamps, Base):
     tags: Mapped[list[Tag]] = relationship(
         secondary=expense_tags, order_by=(Tag.name, Tag.id), lazy="selectin", passive_deletes=True
     )
+    # Read-only: the link is written through ``Receipt.expense_id``.
+    receipt: Mapped[Receipt | None] = relationship(viewonly=True, lazy="selectin")
+
+    @property
+    def receipt_id(self) -> uuid.UUID | None:
+        return self.receipt.id if self.receipt else None
 
 
 Index("ix_expenses_user_id_date", Expense.user_id, Expense.date.desc())

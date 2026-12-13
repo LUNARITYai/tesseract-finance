@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Uploaded Receipt photos (STORAGE_DIR's default)
+/data/

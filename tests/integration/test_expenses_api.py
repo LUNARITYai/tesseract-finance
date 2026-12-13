@@ -36,6 +36,7 @@ async def test_create_returns_the_expense_with_defaults(api_a: AsyncClient) -> N
         "is_planned": False,
         "category_id": None,
         "tags": [],
+        "receipt_id": None,
         "created_at": body["created_at"],
         "updated_at": body["updated_at"],
     }

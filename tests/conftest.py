@@ -4,28 +4,43 @@ dev database.
 """
 
 import os
+import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
+from typing import NoReturn
 
-import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 
 os.environ.setdefault(
-    "DATABASE_URL", "postgresql+asyncpg://tf:tf@localhost:5434/tesseract_finance_test"
+    "DATABASE_URL", "postgresql+psycopg://tf:tf@localhost:5434/tesseract_finance_test"
 )
 
 from tesseract_finance.config import get_settings
 from tesseract_finance.db import get_session
-from tesseract_finance.deps import get_current_user
+from tesseract_finance.deps import get_current_user, get_storage
 from tesseract_finance.main import create_app
 from tesseract_finance.models import User
+from tesseract_finance.storage import LocalStorage
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def unavailable(reason: str) -> NoReturn:
+    """Skips an OCR test, except where Tesseract has to be there (CI)."""
+    if os.environ.get("REQUIRE_TESSERACT") == "1":
+        pytest.fail(f"REQUIRE_TESSERACT=1, but {reason}")
+    pytest.skip(reason)
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if item.get_closest_marker("ocr") and shutil.which("tesseract") is None:
+        unavailable("the tesseract binary is missing")
 
 
 def alembic_config() -> Config:
@@ -34,25 +49,24 @@ def alembic_config() -> Config:
     return cfg
 
 
-def upgrade_head(connection: Connection) -> None:
+def upgrade_heads(connection: Connection) -> None:
     cfg = alembic_config()
     cfg.attributes["connection"] = connection
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
 
 
 async def ensure_database(url: str) -> None:
     sa_url = make_url(url)
     name = sa_url.database
     assert name and ("test" in name or "migrate" in name), f"refusing to use {name!r} for tests"
-    admin_dsn = sa_url.set(drivername="postgresql", database="postgres").render_as_string(
-        hide_password=False
-    )
-    conn = await asyncpg.connect(admin_dsn)
+    admin = create_async_engine(sa_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
-        if not await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
-            await conn.execute(f'CREATE DATABASE "{name}"')
+        async with admin.connect() as conn:
+            query = text("SELECT 1 FROM pg_database WHERE datname = :name")
+            if not await conn.scalar(query, {"name": name}):
+                await conn.execute(text(f'CREATE DATABASE "{name}"'))
     finally:
-        await conn.close()
+        await admin.dispose()
 
 
 @pytest.fixture(scope="session")
@@ -60,8 +74,10 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     url = get_settings().database_url
     await ensure_database(url)
     engine = create_async_engine(url)
-    async with engine.begin() as conn:
-        await conn.run_sync(upgrade_head)
+    # connect(), not begin(): some of procrastinate's revisions step outside a transaction, which
+    # Alembic can only do when it opened that transaction itself. It commits what it applies.
+    async with engine.connect() as conn:
+        await conn.run_sync(upgrade_heads)
     yield engine
     await engine.dispose()
 
@@ -93,12 +109,23 @@ ClientFactory = Callable[..., Awaitable[AsyncClient]]
 
 
 @pytest.fixture
-async def make_client(session: AsyncSession) -> AsyncIterator[ClientFactory]:
+def storage_dir(tmp_path: Path) -> Path:
+    return tmp_path / "receipts"
+
+
+@pytest.fixture
+def storage(storage_dir: Path) -> LocalStorage:
+    return LocalStorage(storage_dir)
+
+
+@pytest.fixture
+async def make_client(session: AsyncSession, storage: LocalStorage) -> AsyncIterator[ClientFactory]:
     clients: list[AsyncClient] = []
 
     async def make(overrides: dict | None = None) -> AsyncClient:
         app = create_app()
         app.dependency_overrides[get_session] = lambda: session
+        app.dependency_overrides[get_storage] = lambda: storage
         app.dependency_overrides.update(overrides or {})
         client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
         clients.append(client)
