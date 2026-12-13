@@ -30,7 +30,9 @@ def require_polish() -> None:
         unavailable("Tesseract has no Polish language data")
 
 
-@pytest.mark.parametrize("name", ["english.png", "english_sideways.jpg"])
+@pytest.mark.parametrize(
+    "name", ["english.png", "english_sideways.jpg", "english.webp", "english_sideways.webp"]
+)
 def test_engine_reads_an_english_receipt(name: str) -> None:
     reading = TesseractEngine().read(fixture(name))
 
@@ -41,24 +43,42 @@ def test_engine_reads_an_english_receipt(name: str) -> None:
     assert all(0 <= confidence <= 100 for confidence in words)
 
 
-def on_a_transparent_background(name: str, mode: str) -> bytes:
+def on_a_transparent_background(name: str, mode: str, image_format: str) -> bytes:
     """The fixture's letters in opaque black, on pixels that are black too but see-through, as
-    some scanning apps and screenshot tools save a PNG.
+    some scanning apps and screenshot tools save an image.
     """
     ink = ImageOps.invert(Image.open(FIXTURES / name).convert("L"))
     image = Image.new("RGBA", ink.size, "black")
     image.putalpha(ink)
     buffer = BytesIO()
-    image.convert(mode).save(buffer, "PNG")
+    # Without the last two a WebP is lossy and free to repaint what cannot be seen; a PNG
+    # ignores them.
+    image.convert(mode).save(buffer, image_format, lossless=True, exact=True)
     return buffer.getvalue()
 
 
 # "LA" is grey with alpha, "PA" would not survive saving: "P" keeps its transparency in a table.
-@pytest.mark.parametrize("mode", ["RGBA", "LA", "P"])
-def test_engine_reads_a_receipt_with_a_transparent_background(mode: str) -> None:
-    reading = TesseractEngine().read(on_a_transparent_background("english.png", mode))
+# A WebP with alpha is always "RGBA".
+@pytest.mark.parametrize(
+    ("image_format", "mode"), [("PNG", "RGBA"), ("PNG", "LA"), ("PNG", "P"), ("WEBP", "RGBA")]
+)
+def test_engine_reads_a_receipt_with_a_transparent_background(image_format: str, mode: str) -> None:
+    image = on_a_transparent_background("english.png", mode, image_format)
+
+    reading = TesseractEngine().read(image)
 
     assert "CORNER SHOP" in reading.text
+    assert "TOTAL USD" in reading.text
+
+
+def test_engine_reads_the_first_frame_of_an_animated_webp() -> None:
+    receipt = Image.open(FIXTURES / "english.png").convert("RGB")
+    blank = Image.new("RGB", receipt.size, "white")
+    buffer = BytesIO()
+    receipt.save(buffer, "WEBP", save_all=True, append_images=[blank], lossless=True)
+
+    reading = TesseractEngine().read(buffer.getvalue())
+
     assert "TOTAL USD" in reading.text
 
 
@@ -80,6 +100,8 @@ def test_engine_reports_the_installed_version() -> None:
     [
         ("english.png", {"amount": "7.70", "currency": "USD", "date": "2026-11-23"}),
         ("english_sideways.jpg", {"amount": "7.70", "currency": "USD", "date": "2026-11-23"}),
+        ("english.webp", {"amount": "7.70", "currency": "USD", "date": "2026-11-23"}),
+        ("english_sideways.webp", {"amount": "7.70", "currency": "USD", "date": "2026-11-23"}),
         ("polish.png", {"amount": "12.99", "currency": "PLN", "date": "2026-11-23"}),
     ],
 )
