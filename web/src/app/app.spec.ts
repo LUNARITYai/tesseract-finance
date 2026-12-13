@@ -39,6 +39,14 @@ describe('app shell', () => {
     expect(link('Receipts').getAttribute('aria-current')).toBe('page');
 
     link('Expenses').click();
+    await vi.waitFor(() => expect(router.url).toBe('/expenses'));
+    TestBed.tick();
+    // The page's own requests are not under test here, but settling waits for them.
+    api.expectOne('/api/v1/categories').flush([]);
+    api.expectOne('/api/v1/tags').flush([]);
+    api
+      .expectOne((request) => request.url === '/api/v1/expenses')
+      .flush({ items: [], total: 0, limit: 20, offset: 0 });
     await settle();
 
     expect(router.url).toBe('/expenses');

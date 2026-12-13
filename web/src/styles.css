@@ -1,1 +1,7 @@
 /* Small additions on top of Pico's classless styles, which angular.json loads first. */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
