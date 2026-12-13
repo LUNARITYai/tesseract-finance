@@ -12,7 +12,8 @@ from tests.receipts import URL, add_receipt, stored_files, upload
 
 
 @pytest.mark.parametrize(
-    ("image_format", "content_type"), [("PNG", "image/png"), ("JPEG", "image/jpeg")]
+    ("image_format", "content_type"),
+    [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp")],
 )
 async def test_image_is_the_uploaded_bytes(
     api_a: AsyncClient, image_format: str, content_type: str
