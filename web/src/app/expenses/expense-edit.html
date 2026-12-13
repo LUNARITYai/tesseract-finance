@@ -1,0 +1,20 @@
+<h1>Expense</h1>
+
+@if (notFound()) {
+  <p>Expense not found. <a routerLink="/expenses">Back to Expenses</a></p>
+} @else {
+  <app-api-error [error]="request.error()" />
+}
+
+@if (request.isLoading()) {
+  <p aria-busy="true">Loading the Expense</p>
+}
+
+@if (request.hasValue()) {
+  @if (request.value().receipt_id; as receiptId) {
+    <p><a [routerLink]="['/receipts', receiptId]">View the source Receipt</a></p>
+  }
+  <app-expense-form [expense]="request.value()" (saved)="request.set($event)" />
+  <app-api-error [error]="deleteError()" />
+  <app-confirm-delete question="Delete this Expense?" [busy]="deleting()" (confirmed)="delete()" />
+}

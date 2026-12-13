@@ -6,29 +6,17 @@
   <label>
     Amount
     <input type="text" inputmode="decimal" [formField]="confirmForm.amount" />
-    @if (confirmForm.amount().touched()) {
-      @for (error of confirmForm.amount().errors(); track error) {
-        <small>{{ error.message }}</small>
-      }
-    }
+    <app-field-errors [field]="confirmForm.amount" />
   </label>
   <label>
     Date
     <input type="date" [formField]="confirmForm.date" />
-    @if (confirmForm.date().touched()) {
-      @for (error of confirmForm.date().errors(); track error) {
-        <small>{{ error.message }}</small>
-      }
-    }
+    <app-field-errors [field]="confirmForm.date" />
   </label>
   <label>
     Currency
     <input type="text" [formField]="confirmForm.currency" />
-    @if (confirmForm.currency().touched()) {
-      @for (error of confirmForm.currency().errors(); track error) {
-        <small>{{ error.message }}</small>
-      }
-    }
+    <app-field-errors [field]="confirmForm.currency" />
   </label>
   <label>
     Category
@@ -41,11 +29,7 @@
   <label>
     Description
     <input type="text" [formField]="confirmForm.description" />
-    @if (confirmForm.description().touched()) {
-      @for (error of confirmForm.description().errors(); track error) {
-        <small>{{ error.message }}</small>
-      }
-    }
+    <app-field-errors [field]="confirmForm.description" />
   </label>
   @for (error of confirmForm().errors(); track error) {
     <p role="alert">{{ error.message }}</p>

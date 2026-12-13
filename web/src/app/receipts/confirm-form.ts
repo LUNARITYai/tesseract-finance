@@ -8,22 +8,20 @@ import {
   output,
   untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { form, FormField, FormRoot, maxLength, pattern, required } from '@angular/forms/signals';
-import { firstValueFrom } from 'rxjs';
+import { form, FormField, FormRoot, required } from '@angular/forms/signals';
 
-import { errorMessage } from '../api/error-message';
 import { injectLookup } from '../api/lookup';
 import { Expense, Receipt, ReceiptConfirm } from '../api/models';
 import { ReceiptsService } from '../api/receipts';
 import { ApiError } from '../shared/api-error';
 import { CategorySelect } from '../shared/category-select';
+import { amountRule, currencyRule, descriptionRule } from '../shared/expense-rules';
+import { FieldErrors } from '../shared/field-errors';
+import { sendFromForm } from '../shared/send-from-form';
 import { TagSelect } from '../shared/tag-select';
 
 /** What the API assumes when no currency is sent. */
 const DEFAULT_CURRENCY = 'PLN';
-/** What the API accepts: above 0, up to ten digits before the point and two after it. */
-const AMOUNT = /^\s*(?=[\d.]*[1-9])\d{1,10}(\.\d{1,2})?\s*$/;
 
 /** What the fields hold before the user touches them. */
 function seedOf({ ocr_metadata }: Receipt) {
@@ -62,7 +60,7 @@ function bodyOf(fields: Fields, { ocr_metadata }: Receipt): ReceiptConfirm {
 /** Confirms a read Receipt into an Expense, correcting what was read. */
 @Component({
   selector: 'app-confirm-form',
-  imports: [ApiError, CategorySelect, FormField, FormRoot, TagSelect],
+  imports: [ApiError, CategorySelect, FieldErrors, FormField, FormRoot, TagSelect],
   templateUrl: './confirm-form.html',
 })
 export class ConfirmForm {
@@ -97,28 +95,19 @@ export class ConfirmForm {
         when: () => !this.receipt().ocr_metadata?.extraction.currency,
         message: 'Currency is required',
       });
-      pattern(path.amount, AMOUNT, {
-        message: 'Amount is a number above 0 with at most two decimals, such as 12.50',
-      });
-      pattern(path.currency, /^\s*([A-Za-z]{3})?\s*$/, { message: 'Currency is three letters' });
-      maxLength(path.description, 500, { message: 'Description is at most 500 characters' });
+      amountRule(path.amount);
+      currencyRule(path.currency);
+      descriptionRule(path.description);
     },
     { submission: { action: () => this.confirm() } },
   );
 
-  /** A rejected Confirm comes back as an error on the form, gone at the next edit. */
-  private async confirm() {
+  private confirm() {
     const receipt = this.receipt();
-    const request = this.receipts.confirm(receipt.id, bodyOf(this.model(), receipt));
-    try {
-      // Leaving the page aborts the request, so its answer cannot land on another Receipt.
-      const expense = await firstValueFrom(request.pipe(takeUntilDestroyed(this.destroyRef)), {
-        defaultValue: null,
-      });
-      if (expense) this.confirmed.emit(expense);
-      return undefined;
-    } catch (error) {
-      return { kind: 'server', message: errorMessage(error) };
-    }
+    return sendFromForm(
+      this.receipts.confirm(receipt.id, bodyOf(this.model(), receipt)),
+      this.destroyRef,
+      (expense) => this.confirmed.emit(expense),
+    );
   }
 }
