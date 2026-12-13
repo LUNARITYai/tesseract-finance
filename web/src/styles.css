@@ -11,6 +11,13 @@ app-receipt-upload img {
   max-height: 20rem;
 }
 
+app-receipt-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 32rem;
+  margin-bottom: var(--pico-spacing);
+}
+
 /* Pico's classless layout targets `body > main`, which <app-root> sits between. */
 app-root {
   display: block;

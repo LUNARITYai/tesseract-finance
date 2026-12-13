@@ -80,6 +80,18 @@ class ReceiptService:
             select(Receipt).where(Receipt.id == receipt_id, Receipt.user_id == self.user_id)
         )
 
+    async def image(self, receipt_id: uuid.UUID) -> tuple[bytes, str] | None:
+        """The stored photo and its content type, or ``None`` if either is missing."""
+        receipt = await self.get(receipt_id)
+        if receipt is None:
+            return None
+        try:
+            data = await self.storage.open(receipt.file_path)
+        except FileNotFoundError:
+            logger.warning("The stored file %s is missing", receipt.file_path)
+            return None
+        return data, receipt.content_type
+
     def _conditions(self, filters: ReceiptFilters) -> list[ColumnElement[bool]]:
         conditions: list[ColumnElement[bool]] = []
         if filters.status is not None:

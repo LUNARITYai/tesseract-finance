@@ -19,6 +19,8 @@
     }
   </dl>
 
+  <app-receipt-photo [id]="current.id" />
+
   <!-- Deleting the Expense clears `expense_id`, which brings the form back. -->
   @if (current.expense_id) {
     <p>Confirmed. <a [routerLink]="['/expenses', current.expense_id]">View the Expense</a></p>
