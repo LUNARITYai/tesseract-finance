@@ -1,22 +1,15 @@
 import { Location } from '@angular/common';
 import { HttpRequest } from '@angular/common/http';
-import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
+import { TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 
-import { aCategory, anExpense, anExpensePage, aTag } from '../../testing/fixtures';
+import { anExpense, anExpensePage } from '../../testing/fixtures';
+import { answerLookup } from '../../testing/lookup-requests';
 import { renderRoute } from '../../testing/render-route';
 
 const isExpenseList = (request: HttpRequest<unknown>) =>
   request.method === 'GET' && request.url === '/api/v1/expenses';
-
-/** Answers the two lookups the page makes once, for the dropdowns and Category names. */
-function answerLookup(api: HttpTestingController) {
-  api
-    .expectOne('/api/v1/categories')
-    .flush([aCategory(), aCategory({ id: 'travel', name: 'Travel', is_global: false })]);
-  api.expectOne('/api/v1/tags').flush([aTag(), aTag({ id: 'work', name: 'Work' })]);
-}
 
 function field<E extends HTMLInputElement | HTMLSelectElement>(page: HTMLElement, label: string) {
   const match = [...page.querySelectorAll('label')].find((l) =>

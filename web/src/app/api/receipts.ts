@@ -1,7 +1,14 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { inject, Service, Signal } from '@angular/core';
 
-import { Receipt, ReceiptAccepted, ReceiptPage, ReceiptQuery } from './models';
+import {
+  Expense,
+  Receipt,
+  ReceiptAccepted,
+  ReceiptConfirm,
+  ReceiptPage,
+  ReceiptQuery,
+} from './models';
 
 /** Every Receipt request the UI makes. Components never use `HttpClient` directly. */
 @Service()
@@ -26,6 +33,14 @@ export class ReceiptsService {
   /** One Receipt, fetched again when `id` changes. Call it from an injection context. */
   get(id: Signal<string>) {
     return httpResource<Receipt>(() => `${this.url}/${id()}`);
+  }
+
+  /**
+   * Turns a read Receipt into an Expense. What the body leaves out of amount, date and currency
+   * comes from the Extraction. Sent on subscribe.
+   */
+  confirm(id: string, body: ReceiptConfirm) {
+    return this.http.post<Expense>(`${this.url}/${id}/confirm`, body);
   }
 
   /** Uploads a photo. The answer comes back before the photo is read. */

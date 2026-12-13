@@ -1,15 +1,17 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, effect, inject, input, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
-import { Receipt } from '../api/models';
+import { Expense, Receipt } from '../api/models';
 import { ReceiptsService } from '../api/receipts';
 import { ApiError } from '../shared/api-error';
+import { ConfirmForm } from './confirm-form';
 
 const POLL_MS = 2000;
 
 @Component({
   selector: 'app-receipt-detail',
-  imports: [ApiError, DecimalPipe],
+  imports: [ApiError, ConfirmForm, DecimalPipe, RouterLink],
   templateUrl: './receipt-detail.html',
 })
 export class ReceiptDetail {
@@ -37,6 +39,12 @@ export class ReceiptDetail {
       return previous?.source.id === id ? previous.value : undefined;
     },
   });
+
+  /** Marks the Receipt on screen as confirmed, without fetching it again. */
+  protected showConfirmed(expense: Expense): void {
+    const receipt = this.receipt();
+    if (receipt) this.request.set({ ...receipt, expense_id: expense.id, confirmed: true });
+  }
 
   constructor() {
     // Each answer schedules the next fetch, so requests never overlap. The cleanup cancels the

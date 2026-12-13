@@ -38,6 +38,12 @@ module.exports = defineConfig([
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    rules: {},
+    rules: {
+      // These custom form controls each render the <select> their label is for.
+      '@angular-eslint/template/label-has-associated-control': [
+        'error',
+        { controlComponents: ['app-category-select', 'app-tag-select'] },
+      ],
+    },
   },
 ]);

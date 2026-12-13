@@ -5,6 +5,7 @@ type Schemas = components['schemas'];
 
 export type Receipt = Schemas['ReceiptRead'];
 export type ReceiptAccepted = Schemas['ReceiptAccepted'];
+export type ReceiptConfirm = Schemas['ReceiptConfirm'];
 export type OcrMetadata = Schemas['OcrMetadata'];
 export type ReceiptPage = Schemas['Page_ReceiptRead_'];
 export type ReceiptStatus = Schemas['ReceiptStatus'];
