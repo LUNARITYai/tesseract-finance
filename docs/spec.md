@@ -173,6 +173,13 @@ Base path: `/api/v1`. JSON in and out. OpenAPI at `/docs`.
   { "detail": "Expense not found", "code": "not_found" }
   ```
   `code` is derived from the status, except where it says more (`image_too_large`). A `422` from request validation keeps FastAPI's default `detail` list. A `422` found later (unknown `category_id` or `tag_ids`, amount or date unknown on Confirm) uses the shape above.
+- **Deliberate differences of the Rust API (R1) from FastAPI**, all in `422` validation errors and edge cases:
+  - `null` for a required PATCH field (`amount`, `currency`, `date`, `is_planned`) gives `loc` `["body", "<field>"]`.
+  - Only the first deserialization error is reported, not one entry per wrong field.
+  - Invalid JSON gives `loc` `["body"]`.
+  - `msg` and `type` wording is the Rust API's own; `loc` and the status are what clients rely on.
+  - The `is_planned` query parameter accepts only `true` and `false`.
+  - An `amount` in exponent notation (`1e2`) is rejected.
 - **Pagination:** `limit` (default 20, max 100) and `offset` (default 0). List responses:
   ```json
   { "items": [ ... ], "total": 57, "limit": 20, "offset": 0 }
