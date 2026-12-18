@@ -461,6 +461,17 @@ pub async fn patch(
     ValidJson(body): ValidJson<ExpensePatch>,
 ) -> Result<Json<ExpenseRead>, ApiError> {
     let mut tx = pool.begin().await?;
+    // Ownership first: another user's Expense is 404 whatever the body holds.
+    let owned = sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM expenses WHERE id = $1 AND user_id = $2) AS "owned!""#,
+        id,
+        user.id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !owned {
+        return Err(not_found());
+    }
     let (set_description, description) = flatten(body.description);
     let (set_source_url, source_url) = flatten(body.source_url);
     let (set_category, category_id) = flatten(body.category_id);

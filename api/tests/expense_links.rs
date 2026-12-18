@@ -361,3 +361,16 @@ async fn deleting_an_expense_leaves_the_tag(pool: PgPool) {
     assert_eq!(tags.as_array().unwrap().len(), 1);
     assert_eq!(tags[0]["id"], band["id"]);
 }
+
+#[sqlx::test]
+async fn patching_a_foreign_expense_is_404_even_with_a_bad_link(pool: PgPool) {
+    let (a, b) = two_users(pool);
+    let theirs = create(&b, json!({})).await;
+
+    let bad_category = patch(&a, &uri(&theirs), json!({"category_id": Uuid::new_v4()})).await;
+    let bad_tags = patch(&a, &uri(&theirs), json!({"tag_ids": [Uuid::new_v4()]})).await;
+
+    assert_eq!(bad_category.status, StatusCode::NOT_FOUND);
+    assert_eq!(bad_tags.status, StatusCode::NOT_FOUND);
+    assert_eq!(bad_tags.json()["code"], "not_found");
+}
