@@ -1,7 +1,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
 use garde::Validate;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::{
     current_user::CurrentUser,
     error::ApiError,
-    extract::{IdPath, ValidJson, ValidPath},
+    extract::{IdPath, ValidJson, ValidPath, trimmed},
 };
 
 #[derive(Serialize, ToSchema)]
@@ -28,17 +28,10 @@ pub struct TagWrite {
     name: String,
 }
 
-fn trimmed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(String::deserialize(deserializer)?.trim().to_owned())
-}
-
 fn duplicate_name(error: sqlx::Error) -> ApiError {
-    match error.as_database_error() {
-        Some(db) if db.is_unique_violation() => {
-            ApiError::conflict("A tag with this name already exists")
-        }
-        _ => error.into(),
-    }
+    ApiError::from_unique_violation(error, || {
+        ApiError::conflict("A tag with this name already exists")
+    })
 }
 
 fn not_found() -> ApiError {

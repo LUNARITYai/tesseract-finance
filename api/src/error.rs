@@ -99,6 +99,15 @@ impl ApiError {
         Self::new(StatusCode::UNPROCESSABLE_ENTITY, detail)
     }
 
+    /// A unique-index violation is the `conflict()` the caller names; any other database error
+    /// is a `500`.
+    pub fn from_unique_violation(error: sqlx::Error, conflict: impl FnOnce() -> Self) -> Self {
+        match error.as_database_error() {
+            Some(db) if db.is_unique_violation() => conflict(),
+            _ => error.into(),
+        }
+    }
+
     /// The status phrase in snake case: `404` is `not_found`.
     fn derived_code(status: StatusCode) -> String {
         status

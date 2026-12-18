@@ -23,6 +23,13 @@ use uuid::Uuid;
 
 use crate::error::{ApiError, FieldError};
 
+/// For `#[serde(deserialize_with = "trimmed")]`: strips surrounding whitespace from a string.
+pub fn trimmed<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(<String as serde::Deserialize>::deserialize(deserializer)?
+        .trim()
+        .to_owned())
+}
+
 pub struct ValidJson<T>(pub T);
 pub struct ValidQuery<T>(pub T);
 pub struct ValidPath<T>(pub T);

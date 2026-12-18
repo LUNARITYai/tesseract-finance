@@ -1,6 +1,6 @@
 use axum::{Json, extract::State, http::StatusCode};
 use garde::Validate;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     current_user::CurrentUser,
     error::ApiError,
-    extract::{IdPath, ValidJson, ValidPath},
+    extract::{IdPath, ValidJson, ValidPath, trimmed},
 };
 
 #[derive(Serialize, ToSchema)]
@@ -28,20 +28,13 @@ pub struct CategoryWrite {
     name: String,
 }
 
-fn trimmed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(String::deserialize(deserializer)?.trim().to_owned())
-}
-
 fn name_taken() -> ApiError {
     ApiError::conflict("Category name already in use")
 }
 
 /// The unique indexes decide a race that the name check in the SQL cannot.
 fn duplicate_name(error: sqlx::Error) -> ApiError {
-    match error.as_database_error() {
-        Some(db) if db.is_unique_violation() => name_taken(),
-        _ => error.into(),
-    }
+    ApiError::from_unique_violation(error, name_taken)
 }
 
 fn not_found() -> ApiError {
