@@ -106,6 +106,12 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
         )
         .merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()))
         .fallback(|| async { ApiError::not_found() })
+        .method_not_allowed_fallback(|| async {
+            ApiError::new(
+                axum::http::StatusCode::METHOD_NOT_ALLOWED,
+                "Method Not Allowed",
+            )
+        })
         .layer(TraceLayer::new_for_http())
         .with_state(AppState { pool, config })
 }

@@ -35,3 +35,19 @@ async fn docs_serve_the_openapi_with_health(pool: PgPool) {
     assert_eq!(spec.status, StatusCode::OK);
     assert!(spec.json()["paths"]["/health"]["get"].is_object());
 }
+
+#[sqlx::test]
+async fn wrong_method_uses_error_shape(pool: PgPool) {
+    let app = app(pool);
+
+    let on_route = common::send(&app, axum::http::Method::PUT, "/api/v1/tags", None).await;
+    let on_health = common::post(&app, "/health", json!({})).await;
+
+    for reply in [on_route, on_health] {
+        assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            reply.json(),
+            json!({"detail": "Method Not Allowed", "code": "method_not_allowed"})
+        );
+    }
+}
