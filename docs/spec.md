@@ -54,6 +54,8 @@ Docker Compose services:
 
 `api` and `worker` share one Python package and one image base. Only the worker image needs Tesseract. Both mount the `receipts` volume.
 
+The Rust rewrite ([ADR 0002](adr/0002-rewrite-api-in-rust.md)) adds, in the `rust` Compose profile, `api-rs` (port 8001, `api/Dockerfile`) and its own `db-rs` Postgres (`tesseract_finance_rs`). It never shares a database with the Python API. The full rewrite of this section happens in R2.
+
 ## 5. Tech stack
 
 - Python 3.12 (3.11+ supported), dependency management with `uv` (`pyproject.toml` + `uv.lock`).
@@ -64,6 +66,7 @@ Docker Compose services:
 - Auth: JWT (`pyjwt`), password hashing with `argon2-cffi` (or `pwdlib`).
 - Tooling: Ruff (lint + format), pytest, `pytest-asyncio`, `httpx` `AsyncClient`.
 - CI: GitHub Actions.
+- The Rust API in `api/` (R1: health, Expenses, Categories, Tags): axum, sqlx (compile-time checked SQL, offline metadata in `api/.sqlx`), utoipa, `rust_decimal`, `tracing`. Toolchain pinned in `api/rust-toolchain.toml`. Section 5 is rewritten in R2.
 
 ## 6. Data model
 
@@ -415,6 +418,7 @@ uv run ruff check . && uv run ruff format --check .
 - **OCR tests:** the extractor is tested with text fixtures. Tests marked `@pytest.mark.ocr` run real Tesseract on synthetic images made by `scripts/make_receipt_fixtures.py` (no real receipt photos in the repo). They are skipped when the `tesseract` binary is missing (the Polish ones also without Polish data), and fail instead when `REQUIRE_TESSERACT=1`.
 - **Receipt processing tests** call the processing function directly with the test session, a temporary storage and a fake OCR engine.
 - **Worker tests** run the task through procrastinate's in-memory connector; no running worker process needed.
+- **Rust API tests** (`api/tests`): each test is a `#[sqlx::test]` (a fresh database with `api/migrations` applied) that builds the app with the production `build_router` and sends requests with `tower::ServiceExt::oneshot`. Real Postgres, no mocks. Users A and B are two apps on one pool with different `dev_user_email`.
 - **Migration check** (on a separate database): `alembic upgrade heads`, `alembic downgrade 8c32209ca5db@base` (our branch only), `alembic upgrade heads`, and `alembic check` (no model changes without a migration).
 
 ## 14. CI (GitHub Actions)
@@ -429,6 +433,8 @@ One workflow on pull requests and on pushes to `main`, with two jobs.
 4. `pytest`, which includes the migration check (section 13) and the `ocr` tests.
 
 `docker`: build both targets, `api` and `worker` (no push).
+
+`api` (the Rust API, with a Postgres 16 service container): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo sqlx prepare --check`, and a build of `api/Dockerfile` (no push).
 
 No secrets are needed in CI. From M5, `JWT_SECRET` is a throwaway value set in the workflow.
 

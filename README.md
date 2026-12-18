@@ -91,6 +91,32 @@ The suite creates its databases if missing. The test database is the name in `DA
 The migration roundtrip uses that name with `_test` replaced by `_migrate`, so a downgrade to
 base never runs against the test schema.
 
+### Rust API (R1, in progress)
+
+The Rust rewrite lives in [api/](api) ([ADR 0002](docs/adr/0002-rewrite-api-in-rust.md)). The Python API stays the app in use. The Rust one has its own Postgres and database (`tesseract_finance_rs`), so the two never share data.
+
+```bash
+docker compose --profile rust up --build   # adds db-rs and api-rs on localhost:8001, docs at /docs
+cd web && npm run start:rs                 # the test UI against port 8001
+```
+
+The default `docker compose up` is unchanged. For development on the host you need Rust (the toolchain is pinned in `api/rust-toolchain.toml`, rustup installs it) and `sqlx-cli`:
+
+```bash
+cargo install sqlx-cli --locked --no-default-features --features postgres,rustls
+cd api
+cp -n .env.example .env                            # postgres:// URL to the db-rs port, 5435
+docker compose --profile rust up -d db-rs
+sqlx migrate run                                   # query! checks SQL against this database
+cargo run                                          # migrates on start, listens on :8001
+cargo test                                         # #[sqlx::test] makes a database per test
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+```
+
+`DATABASE_URL` for the Rust API is a `postgres://` URL. `api/.env` wins over the root `.env`
+(whose `postgresql+psycopg://` URL is for Python). SQL is checked at compile time and the query
+metadata is committed in `api/.sqlx`. After adding or changing a `query!`, run `cargo sqlx prepare -- --all-targets` and commit it, or CI fails. The build and CI need no database for that: `SQLX_OFFLINE=true`.
+
 ### Migrations
 
 There are two Alembic heads: ours, and the branch that builds procrastinate's job queue tables.
