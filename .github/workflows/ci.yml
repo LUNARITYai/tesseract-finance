@@ -103,6 +103,23 @@ jobs:
           workspaces: api
       - run: cargo install sqlx-cli --locked --no-default-features --features postgres,rustls
       - run: sqlx migrate run
+      - uses: astral-sh/setup-uv@v6 # alembic builds the schema the baseline must equal
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - name: Check that the sqlx baseline recreates the Alembic schema
+        # Scratch databases on the service container; see scripts/README.md.
+        working-directory: .
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: tf
+          PGPASSWORD: tf
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          uv sync --locked
+          uv run python scripts/check_schema.py --self-test
+          uv run python scripts/check_schema.py
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
