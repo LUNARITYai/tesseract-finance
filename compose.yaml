@@ -65,6 +65,41 @@ services:
       api:
         condition: service_healthy
 
+  # The Rust API (R1): `docker compose --profile rust up`. Its own database server and database,
+  # so it never touches the Python API's data.
+  db-rs:
+    profiles: [rust]
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tf
+      POSTGRES_PASSWORD: tf
+      POSTGRES_DB: tesseract_finance_rs
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata-rs:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tf -d tesseract_finance_rs"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  api-rs:
+    profiles: [rust]
+    build:
+      context: ./api
+      target: api
+    environment:
+      DATABASE_URL: postgres://tf:tf@db-rs:5432/tesseract_finance_rs
+      DEV_USER_EMAIL: dev@example.com
+      RUST_LOG: info,tower_http=debug
+    ports:
+      - "8001:8001"
+    depends_on:
+      db-rs:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  pgdata-rs:
   receipts:
