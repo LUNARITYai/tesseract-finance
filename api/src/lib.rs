@@ -4,6 +4,7 @@
 //! Shared pieces for endpoints: [`current_user::CurrentUser`] (who acts), [`ApiError`] (errors),
 //! and the [`extract`] module (`ValidJson`, `ValidQuery`, `ValidPath`).
 
+mod categories;
 mod config;
 mod current_user;
 mod error;
@@ -36,7 +37,11 @@ pub use error::ApiError;
         expenses::create,
         expenses::get,
         expenses::patch,
-        expenses::delete
+        expenses::delete,
+        categories::list,
+        categories::create,
+        categories::rename,
+        categories::delete
     ),
     components(schemas(
         health::Health,
@@ -46,7 +51,9 @@ pub use error::ApiError;
         expenses::ExpenseRead,
         expenses::ExpenseTag,
         expenses::ExpenseCreate,
-        expenses::ExpensePatch
+        expenses::ExpensePatch,
+        categories::CategoryRead,
+        categories::CategoryWrite
     ))
 )]
 struct ApiDoc;
@@ -88,6 +95,14 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
             get(expenses::get)
                 .patch(expenses::patch)
                 .delete(expenses::delete),
+        )
+        .route(
+            "/api/v1/categories",
+            get(categories::list).post(categories::create),
+        )
+        .route(
+            "/api/v1/categories/{id}",
+            axum::routing::patch(categories::rename).delete(categories::delete),
         )
         .merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()))
         .fallback(|| async { ApiError::not_found() })
