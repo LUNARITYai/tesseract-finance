@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE expenses SET\n            amount = COALESCE($3, amount),\n            currency = COALESCE($4, currency),\n            date = COALESCE($5, date),\n            is_planned = COALESCE($6, is_planned),\n            description = CASE WHEN $7 THEN $8 ELSE description END,\n            source_url = CASE WHEN $9 THEN $10 ELSE source_url END\n         WHERE id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Bpchar",
+        "Date",
+        "Bool",
+        "Bool",
+        "Varchar",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c37328592b0787f04e9c992aae7f08bf29b77dac83dd2993b48f95f7e2304b7"
+}

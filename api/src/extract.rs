@@ -24,7 +24,6 @@ use uuid::Uuid;
 use crate::error::{ApiError, FieldError};
 
 pub struct ValidJson<T>(pub T);
-#[allow(dead_code)] // the Expense list is its first user
 pub struct ValidQuery<T>(pub T);
 pub struct ValidPath<T>(pub T);
 

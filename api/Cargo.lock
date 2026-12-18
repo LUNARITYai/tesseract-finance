@@ -1766,6 +1766,7 @@ dependencies = [
  "form_urlencoded",
  "garde",
  "http-body-util",
+ "rust_decimal",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -2179,6 +2180,7 @@ checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
 dependencies = [
  "cfg-if",
  "rustversion",
+ "serde",
  "wasm-bindgen-macro",
  "wasm-bindgen-shared",
 ]

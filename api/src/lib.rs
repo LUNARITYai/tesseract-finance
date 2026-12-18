@@ -7,8 +7,11 @@
 mod config;
 mod current_user;
 mod error;
+mod expenses;
 mod extract;
 mod health;
+mod money;
+mod pagination;
 mod tags;
 
 use axum::{Router, extract::FromRef, routing::get};
@@ -23,8 +26,28 @@ pub use error::ApiError;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "TesseractFinance"),
-    paths(health::health, tags::list, tags::create, tags::rename, tags::delete),
-    components(schemas(health::Health, tags::TagRead, tags::TagWrite, error::FieldError))
+    paths(
+        health::health,
+        tags::list,
+        tags::create,
+        tags::rename,
+        tags::delete,
+        expenses::list,
+        expenses::create,
+        expenses::get,
+        expenses::patch,
+        expenses::delete
+    ),
+    components(schemas(
+        health::Health,
+        tags::TagRead,
+        tags::TagWrite,
+        error::FieldError,
+        expenses::ExpenseRead,
+        expenses::ExpenseTag,
+        expenses::ExpenseCreate,
+        expenses::ExpensePatch
+    ))
 )]
 struct ApiDoc;
 
@@ -55,6 +78,16 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
         .route(
             "/api/v1/tags/{id}",
             axum::routing::patch(tags::rename).delete(tags::delete),
+        )
+        .route(
+            "/api/v1/expenses",
+            get(expenses::list).post(expenses::create),
+        )
+        .route(
+            "/api/v1/expenses/{id}",
+            get(expenses::get)
+                .patch(expenses::patch)
+                .delete(expenses::delete),
         )
         .merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()))
         .fallback(|| async { ApiError::not_found() })
