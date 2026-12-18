@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.amount, e.currency, e.date, e.category_id, e.description, e.source_url,\n                  e.is_planned, r.id AS \"receipt_id?\", e.created_at, e.updated_at\n           FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id\n           WHERE e.user_id = $1\n           ORDER BY e.date DESC, e.created_at DESC, e.id DESC\n           LIMIT $2 OFFSET $3",
+  "query": "SELECT e.id, e.amount, e.currency, e.date, e.category_id, e.description, e.source_url,\n                  e.is_planned, r.id AS \"receipt_id?\", e.created_at, e.updated_at\n           FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id\n           WHERE e.user_id = $1\n           AND ($4::uuid IS NULL OR e.category_id = $4)\n           AND ($5::uuid IS NULL OR EXISTS (\n                SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.tag_id = $5))\n           AND ($6::bool IS NULL OR e.is_planned = $6)\n           AND ($7::date IS NULL OR e.date >= $7)\n           AND ($8::date IS NULL OR e.date <= $8)\n           AND ($9::text IS NULL OR e.currency = $9)\n           ORDER BY e.date DESC, e.created_at DESC, e.id DESC\n           LIMIT $2 OFFSET $3",
   "describe": {
     "columns": [
       {
@@ -129,7 +129,13 @@
       "Left": [
         "Uuid",
         "Int8",
-        "Int8"
+        "Int8",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Date",
+        "Date",
+        "Text"
       ]
     },
     "nullable": [
@@ -146,5 +152,5 @@
       false
     ]
   },
-  "hash": "0b048c3b27e8ff62b95a67ec5df7ef7512b097d23dc29a048b230c2da9c25203"
+  "hash": "da9f79ca1f142d461a17dcdceb9b982a306e5b81dbd868524f266bf14f7a6e2a"
 }

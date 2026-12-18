@@ -1,11 +1,11 @@
 //! Expenses: create, get, list, patch and delete (`docs/spec.md` §7.3).
 //!
-//! Extending this module (#65 links, #62 filters):
+//! Extending this module:
 //! - `ExpenseRow` is what the two read queries select; `with_tags` adds the Tags (one query for a
 //!   whole page). `category_id` is a plain column, so a filter on it needs no join.
 //! - Tags live in `expense_tags`; a filter by `tag_id` is an `EXISTS` on it, scoped by the
 //!   user's own `expenses.user_id`.
-//! - [`ExpenseFilters`] is the list query. A filter is a field there plus one
+//! - [`ExpenseFilters`] is the list query (all filters of #62). A filter is a field there plus one
 //!   `AND ($n::type IS NULL OR column = $n)` line in both `list` queries (count and page).
 //! - `ExpenseCreate`/`ExpensePatch` take the new fields; `patch` uses `CASE WHEN $flag` in the
 //!   `UPDATE` for fields that `null` can clear.
@@ -17,7 +17,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer, Serialize};
 use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::{
@@ -195,9 +195,25 @@ fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-/// The list query. Filters of #62 go here.
-#[derive(Deserialize, Validate)]
-pub struct ExpenseFilters {}
+/// The list query. Filters combine with AND; `start_date` and `end_date` are inclusive.
+#[derive(Deserialize, Validate, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ExpenseFilters {
+    #[garde(skip)]
+    category_id: Option<Uuid>,
+    #[garde(skip)]
+    tag_id: Option<Uuid>,
+    #[garde(skip)]
+    is_planned: Option<bool>,
+    #[garde(skip)]
+    start_date: Option<NaiveDate>,
+    #[garde(skip)]
+    end_date: Option<NaiveDate>,
+    /// Three letters, any case.
+    #[serde(default, deserialize_with = "present_currency")]
+    #[garde(skip)]
+    currency: Option<String>,
+}
 
 fn not_found() -> ApiError {
     ApiError::not_found_with("Expense not found")
@@ -347,18 +363,32 @@ pub async fn create(
 
 /// The user's Expenses, newest `date` first, then newest `created_at`, then `id`.
 #[utoipa::path(
-    get, path = "/api/v1/expenses", tag = "expenses", params(PageParams),
+    get, path = "/api/v1/expenses", tag = "expenses", params(PageParams, ExpenseFilters),
     responses((status = 200, body = Page<ExpenseRead>), (status = 422))
 )]
 pub async fn list(
     State(pool): State<PgPool>,
     user: CurrentUser,
     ValidQuery(page): ValidQuery<PageParams>,
-    ValidQuery(_filters): ValidQuery<ExpenseFilters>,
+    ValidQuery(filters): ValidQuery<ExpenseFilters>,
 ) -> Result<Json<Page<ExpenseRead>>, ApiError> {
     let total = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM expenses e WHERE e.user_id = $1"#,
-        user.id
+        r#"SELECT count(*) AS "count!" FROM expenses e
+           WHERE e.user_id = $1
+           AND ($2::uuid IS NULL OR e.category_id = $2)
+           AND ($3::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.tag_id = $3))
+           AND ($4::bool IS NULL OR e.is_planned = $4)
+           AND ($5::date IS NULL OR e.date >= $5)
+           AND ($6::date IS NULL OR e.date <= $6)
+           AND ($7::text IS NULL OR e.currency = $7)"#,
+        user.id,
+        filters.category_id,
+        filters.tag_id,
+        filters.is_planned,
+        filters.start_date,
+        filters.end_date,
+        filters.currency
     )
     .fetch_one(&pool)
     .await?;
@@ -368,11 +398,24 @@ pub async fn list(
                   e.is_planned, r.id AS "receipt_id?", e.created_at, e.updated_at
            FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id
            WHERE e.user_id = $1
+           AND ($4::uuid IS NULL OR e.category_id = $4)
+           AND ($5::uuid IS NULL OR EXISTS (
+                SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.tag_id = $5))
+           AND ($6::bool IS NULL OR e.is_planned = $6)
+           AND ($7::date IS NULL OR e.date >= $7)
+           AND ($8::date IS NULL OR e.date <= $8)
+           AND ($9::text IS NULL OR e.currency = $9)
            ORDER BY e.date DESC, e.created_at DESC, e.id DESC
            LIMIT $2 OFFSET $3"#,
         user.id,
         page.limit(),
-        page.offset()
+        page.offset(),
+        filters.category_id,
+        filters.tag_id,
+        filters.is_planned,
+        filters.start_date,
+        filters.end_date,
+        filters.currency
     )
     .fetch_all(&pool)
     .await?;
