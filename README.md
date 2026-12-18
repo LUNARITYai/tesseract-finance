@@ -117,6 +117,8 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings
 (whose `postgresql+psycopg://` URL is for Python). SQL is checked at compile time and the query
 metadata is committed in `api/.sqlx`. After adding or changing a `query!`, run `cargo sqlx prepare -- --all-targets` and commit it, or CI fails. The build and CI need no database for that: `SQLX_OFFLINE=true`.
 
+The `api` CI job also proves the Rust baseline equals the Alembic schema; run it locally with `uv run python scripts/check_schema.py` ([scripts/README.md](scripts/README.md)).
+
 ### Migrations
 
 There are two Alembic heads: ours, and the branch that builds procrastinate's job queue tables.
