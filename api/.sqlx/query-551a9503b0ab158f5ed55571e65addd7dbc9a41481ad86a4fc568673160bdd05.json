@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT table_name AS \"table_name!\" FROM information_schema.tables\n           WHERE table_schema = 'public' AND table_name NOT LIKE '\\_sqlx%'\n           ORDER BY table_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "table_name!",
+        "type_info": "Name",
+        "origin": {
+          "Table": {
+            "table": "information_schema.tables",
+            "name": "table_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "551a9503b0ab158f5ed55571e65addd7dbc9a41481ad86a4fc568673160bdd05"
+}
