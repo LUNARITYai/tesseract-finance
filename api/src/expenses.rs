@@ -267,8 +267,9 @@ async fn tags_of(
     Ok(by_expense)
 }
 
-fn bad_link(what: &str) -> ApiError {
-    ApiError::unprocessable(format!("{what} not found"))
+/// The wording is the Python API's: `Unknown category_id`, `Unknown tag_ids`.
+fn bad_link(field: &str) -> ApiError {
+    ApiError::unprocessable(format!("Unknown {field}"))
 }
 
 /// A Category is valid when it is Global or the user's own.
@@ -289,7 +290,7 @@ async fn check_category(
     if found {
         Ok(())
     } else {
-        Err(bad_link("Category"))
+        Err(bad_link("category_id"))
     }
 }
 
@@ -310,7 +311,7 @@ async fn set_tags(
     .fetch_one(&mut *conn)
     .await?;
     if owned != tag_ids.len() as i64 {
-        return Err(bad_link("Tag"));
+        return Err(bad_link("tag_ids"));
     }
     sqlx::query!("DELETE FROM expense_tags WHERE expense_id = $1", expense_id)
         .execute(&mut *conn)
@@ -433,7 +434,7 @@ pub async fn list(
 }
 
 #[utoipa::path(
-    get, path = "/api/v1/expenses/{id}", tag = "expenses", params(("id" = Uuid, Path)),
+    get, path = "/api/v1/expenses/{expense_id}", tag = "expenses", params(("expense_id" = Uuid, Path)),
     responses((status = 200, body = ExpenseRead), (status = 404), (status = 422))
 )]
 pub async fn get(
@@ -449,8 +450,8 @@ pub async fn get(
 }
 
 #[utoipa::path(
-    patch, path = "/api/v1/expenses/{id}", tag = "expenses", request_body = ExpensePatch,
-    params(("id" = Uuid, Path)),
+    patch, path = "/api/v1/expenses/{expense_id}", tag = "expenses", request_body = ExpensePatch,
+    params(("expense_id" = Uuid, Path)),
     responses((status = 200, body = ExpenseRead), (status = 404), (status = 422))
 )]
 pub async fn patch(
@@ -512,7 +513,7 @@ fn flatten<T>(field: Option<Option<T>>) -> (bool, Option<T>) {
 
 /// A Receipt that backed the Expense becomes confirmable again (`ON DELETE SET NULL`).
 #[utoipa::path(
-    delete, path = "/api/v1/expenses/{id}", tag = "expenses", params(("id" = Uuid, Path)),
+    delete, path = "/api/v1/expenses/{expense_id}", tag = "expenses", params(("expense_id" = Uuid, Path)),
     responses((status = 204), (status = 404), (status = 422))
 )]
 pub async fn delete(

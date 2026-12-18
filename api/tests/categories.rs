@@ -328,7 +328,10 @@ async fn an_unknown_field_or_malformed_id_is_rejected(pool: PgPool) {
     assert_eq!(extra.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(extra.json()["detail"][0]["loc"], json!(["body", "colour"]));
     assert_eq!(bad_id.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(bad_id.json()["detail"][0]["loc"], json!(["path", "id"]));
+    assert_eq!(
+        bad_id.json()["detail"][0]["loc"],
+        json!(["path", "category_id"])
+    );
 }
 
 /// Port of `test_categories_service`: requests that pass any name check together, and lose at
@@ -395,6 +398,6 @@ async fn the_endpoints_appear_in_the_openapi(pool: PgPool) {
 
     assert!(spec["paths"]["/api/v1/categories"]["get"].is_object());
     assert!(spec["paths"]["/api/v1/categories"]["post"].is_object());
-    assert!(spec["paths"]["/api/v1/categories/{id}"]["patch"].is_object());
-    assert!(spec["paths"]["/api/v1/categories/{id}"]["delete"].is_object());
+    assert!(spec["paths"]["/api/v1/categories/{category_id}"]["patch"].is_object());
+    assert!(spec["paths"]["/api/v1/categories/{category_id}"]["delete"].is_object());
 }

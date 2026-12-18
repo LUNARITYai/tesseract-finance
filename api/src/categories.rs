@@ -112,8 +112,8 @@ pub async fn create(
 
 /// `403` for a Global category, `404` for another user's, `409` for a name already in use.
 #[utoipa::path(
-    patch, path = "/api/v1/categories/{id}", tag = "categories", request_body = CategoryWrite,
-    params(("id" = Uuid, Path)),
+    patch, path = "/api/v1/categories/{category_id}", tag = "categories", request_body = CategoryWrite,
+    params(("category_id" = Uuid, Path)),
     responses((status = 200, body = CategoryRead), (status = 403), (status = 404), (status = 409), (status = 422))
 )]
 pub async fn rename(
@@ -143,7 +143,7 @@ pub async fn rename(
 
 /// Its Expenses stay, with no Category (`ON DELETE SET NULL`).
 #[utoipa::path(
-    delete, path = "/api/v1/categories/{id}", tag = "categories", params(("id" = Uuid, Path)),
+    delete, path = "/api/v1/categories/{category_id}", tag = "categories", params(("category_id" = Uuid, Path)),
     responses((status = 204), (status = 403), (status = 404), (status = 422))
 )]
 pub async fn delete(

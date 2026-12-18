@@ -184,7 +184,10 @@ async fn get_malformed_id_is_422_located_in_the_path(pool: PgPool) {
     let reply = get(&a, &format!("{URL}/not-a-uuid")).await;
 
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(reply.json()["detail"][0]["loc"], json!(["path", "id"]));
+    assert_eq!(
+        reply.json()["detail"][0]["loc"],
+        json!(["path", "expense_id"])
+    );
 }
 
 // --- list and pagination ---
@@ -576,7 +579,7 @@ async fn the_expense_endpoints_are_in_the_openapi(pool: PgPool) {
     assert!(spec["paths"]["/api/v1/expenses"]["get"].is_object());
     for method in ["get", "patch", "delete"] {
         assert!(
-            spec["paths"]["/api/v1/expenses/{id}"][method].is_object(),
+            spec["paths"]["/api/v1/expenses/{expense_id}"][method].is_object(),
             "{method}"
         );
     }

@@ -122,11 +122,12 @@ async fn an_unknown_or_foreign_category_is_422_with_detail_and_code(pool: PgPool
         let reply = post(&a, URL, body).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(reply.json()["code"], unprocessable());
-        assert!(reply.json()["detail"].is_string());
+        assert_eq!(reply.json()["detail"], "Unknown category_id");
 
         let reply = patch(&a, &uri(&expense), json!({"category_id": bad})).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(reply.json()["code"], unprocessable());
+        assert_eq!(reply.json()["detail"], "Unknown category_id");
     }
     assert_eq!(get(&a, URL).await.json()["total"], 1);
 }
@@ -284,7 +285,7 @@ async fn an_unknown_tag_id_is_422_with_detail_and_code(pool: PgPool) {
     for reply in [created, patched] {
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(reply.json()["code"], unprocessable());
-        assert!(reply.json()["detail"].is_string());
+        assert_eq!(reply.json()["detail"], "Unknown tag_ids");
     }
 }
 

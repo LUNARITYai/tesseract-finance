@@ -27,9 +27,11 @@ pub struct ValidJson<T>(pub T);
 pub struct ValidQuery<T>(pub T);
 pub struct ValidPath<T>(pub T);
 
-/// The usual path parameter: `/{id}`.
+/// The usual path parameter: `/{expense_id}`, `/{category_id}` or `/{tag_id}`. The route's name
+/// is what FastAPI puts in `loc`, so each route keeps its own.
 #[derive(serde::Deserialize)]
 pub struct IdPath {
+    #[serde(alias = "expense_id", alias = "category_id", alias = "tag_id")]
     pub id: Uuid,
 }
 

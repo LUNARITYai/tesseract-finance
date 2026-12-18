@@ -85,8 +85,8 @@ pub async fn create(
 }
 
 #[utoipa::path(
-    patch, path = "/api/v1/tags/{id}", tag = "tags", request_body = TagWrite,
-    params(("id" = Uuid, Path)),
+    patch, path = "/api/v1/tags/{tag_id}", tag = "tags", request_body = TagWrite,
+    params(("tag_id" = Uuid, Path)),
     responses((status = 200, body = TagRead), (status = 404), (status = 409), (status = 422))
 )]
 pub async fn rename(
@@ -111,7 +111,7 @@ pub async fn rename(
 
 /// Removes the Tag from the user's Expenses too (`ON DELETE CASCADE`).
 #[utoipa::path(
-    delete, path = "/api/v1/tags/{id}", tag = "tags", params(("id" = Uuid, Path)),
+    delete, path = "/api/v1/tags/{tag_id}", tag = "tags", params(("tag_id" = Uuid, Path)),
     responses((status = 204), (status = 404), (status = 422))
 )]
 pub async fn delete(

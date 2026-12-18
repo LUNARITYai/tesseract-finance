@@ -295,7 +295,7 @@ async fn a_malformed_id_is_rejected_on_the_path(pool: PgPool) {
 
     for reply in [patched, deleted] {
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(reply.json()["detail"][0]["loc"], json!(["path", "id"]));
+        assert_eq!(reply.json()["detail"][0]["loc"], json!(["path", "tag_id"]));
     }
 }
 
@@ -307,6 +307,6 @@ async fn the_tag_endpoints_are_in_the_openapi(pool: PgPool) {
 
     assert!(spec["paths"]["/api/v1/tags"]["get"].is_object());
     assert!(spec["paths"]["/api/v1/tags"]["post"].is_object());
-    assert!(spec["paths"]["/api/v1/tags/{id}"]["patch"].is_object());
-    assert!(spec["paths"]["/api/v1/tags/{id}"]["delete"].is_object());
+    assert!(spec["paths"]["/api/v1/tags/{tag_id}"]["patch"].is_object());
+    assert!(spec["paths"]["/api/v1/tags/{tag_id}"]["delete"].is_object());
 }

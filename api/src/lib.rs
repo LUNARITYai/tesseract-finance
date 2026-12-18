@@ -83,7 +83,7 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
         .route("/health", get(health::health))
         .route("/api/v1/tags", get(tags::list).post(tags::create))
         .route(
-            "/api/v1/tags/{id}",
+            "/api/v1/tags/{tag_id}",
             axum::routing::patch(tags::rename).delete(tags::delete),
         )
         .route(
@@ -91,7 +91,7 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
             get(expenses::list).post(expenses::create),
         )
         .route(
-            "/api/v1/expenses/{id}",
+            "/api/v1/expenses/{expense_id}",
             get(expenses::get)
                 .patch(expenses::patch)
                 .delete(expenses::delete),
@@ -101,7 +101,7 @@ pub fn build_router(config: Config, pool: PgPool) -> Router {
             get(categories::list).post(categories::create),
         )
         .route(
-            "/api/v1/categories/{id}",
+            "/api/v1/categories/{category_id}",
             axum::routing::patch(categories::rename).delete(categories::delete),
         )
         .merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()))
