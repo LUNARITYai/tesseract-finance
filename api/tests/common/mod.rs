@@ -63,3 +63,32 @@ pub async fn send(app: &Router, method: Method, uri: &str, body: Option<Value>) 
 pub async fn get(app: &Router, uri: &str) -> Reply {
     send(app, Method::GET, uri, None).await
 }
+
+pub async fn post(app: &Router, uri: &str, body: Value) -> Reply {
+    send(app, Method::POST, uri, Some(body)).await
+}
+
+pub async fn patch(app: &Router, uri: &str, body: Value) -> Reply {
+    send(app, Method::PATCH, uri, Some(body)).await
+}
+
+pub async fn delete(app: &Router, uri: &str) -> Reply {
+    send(app, Method::DELETE, uri, None).await
+}
+
+/// Sends `body` as is (not necessarily JSON) with a JSON content type.
+pub async fn send_raw(app: &Router, method: Method, uri: &str, body: &str) -> Reply {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    Reply {
+        status,
+        body: body.to_vec(),
+    }
+}
