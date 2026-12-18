@@ -91,7 +91,7 @@ The suite creates its databases if missing. The test database is the name in `DA
 The migration roundtrip uses that name with `_test` replaced by `_migrate`, so a downgrade to
 base never runs against the test schema.
 
-### Rust API (R1, in progress)
+### Rust API (R1)
 
 The Rust rewrite lives in [api/](api) ([ADR 0002](docs/adr/0002-rewrite-api-in-rust.md)). The Python API stays the app in use. The Rust one has its own Postgres and database (`tesseract_finance_rs`), so the two never share data.
 
@@ -100,7 +100,7 @@ docker compose --profile rust up --build   # adds db-rs and api-rs on localhost:
 cd web && npm run start:rs                 # the test UI against port 8001
 ```
 
-The default `docker compose up` is unchanged. For development on the host you need Rust (the toolchain is pinned in `api/rust-toolchain.toml`, rustup installs it) and `sqlx-cli`:
+The test UI works unchanged against it for Expenses, Categories and Tags. Receipt screens answer `404`, since Receipts come in R2. The default `docker compose up` is unchanged. For development on the host you need Rust (the toolchain is pinned in `api/rust-toolchain.toml`, rustup installs it) and `sqlx-cli`:
 
 ```bash
 cargo install sqlx-cli --locked --no-default-features --features postgres,rustls
@@ -111,7 +111,10 @@ sqlx migrate run                                   # query! checks SQL against t
 cargo run                                          # migrates on start, listens on :8001
 cargo test                                         # #[sqlx::test] makes a database per test
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo sqlx prepare --check -- --all-targets        # the committed query metadata is current
 ```
+
+Tests need `DATABASE_URL` to reach a running Postgres (`api/.env` does that, see above); each test creates and drops its own database there. If port 5435 is taken, change the host port of `db-rs` in `compose.yaml` and in `api/.env`.
 
 `DATABASE_URL` for the Rust API is a `postgres://` URL. `api/.env` wins over the root `.env`
 (whose `postgresql+psycopg://` URL is for Python). SQL is checked at compile time and the query
