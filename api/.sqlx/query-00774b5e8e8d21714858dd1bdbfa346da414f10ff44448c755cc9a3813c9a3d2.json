@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO categories (id, user_id, name)\n           SELECT $1, $2, $3::varchar\n           WHERE NOT EXISTS (\n               SELECT 1 FROM categories\n               WHERE (user_id IS NULL OR user_id = $2) AND lower(name) = lower($3::text))\n           RETURNING id, name, user_id IS NULL AS \"is_global!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_global!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "00774b5e8e8d21714858dd1bdbfa346da414f10ff44448c755cc9a3813c9a3d2"
+}

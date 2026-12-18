@@ -72,6 +72,69 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run build
 
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tf
+          POSTGRES_PASSWORD: tf
+          POSTGRES_DB: tesseract_finance_rs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tf -d tesseract_finance_rs"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    defaults:
+      run:
+        working-directory: api
+    env:
+      # query! checks SQL against this database at compile time; #[sqlx::test] makes its own.
+      DATABASE_URL: postgres://tf:tf@localhost:5432/tesseract_finance_rs
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install # the version pinned in api/rust-toolchain.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - run: cargo install sqlx-cli --locked --no-default-features --features postgres,rustls
+      - run: sqlx migrate run
+      - uses: astral-sh/setup-uv@v6 # alembic builds the schema the baseline must equal
+        with:
+          version: "0.13.6"
+          enable-cache: true
+      - name: Check that the sqlx baseline recreates the Alembic schema
+        # Scratch databases on the service container; see scripts/README.md.
+        working-directory: .
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: tf
+          PGPASSWORD: tf
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          uv sync --locked
+          uv run python scripts/check_schema.py --self-test
+          uv run python scripts/check_schema.py
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - name: Check that the offline query metadata (api/.sqlx) is up to date
+        run: cargo sqlx prepare --check -- --all-targets
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the Rust image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: api
+          target: api
+          push: false
+          cache-from: type=gha,scope=api-rs
+          cache-to: type=gha,mode=max,scope=api-rs
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO expenses (id, user_id, amount, currency, date, category_id) VALUES ($1, $2, 5, 'PLN', '2026-11-23', $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c766845efc9a6bfa9a1f9330a182f817fc394f6164a917c84321207bd4420fe7"
+}

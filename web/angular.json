@@ -62,6 +62,10 @@
             },
             "development": {
               "buildTarget": "web:build:development"
+            },
+            "rust": {
+              "buildTarget": "web:build:development",
+              "proxyConfig": "proxy.rs.conf.json"
             }
           },
           "defaultConfiguration": "development"

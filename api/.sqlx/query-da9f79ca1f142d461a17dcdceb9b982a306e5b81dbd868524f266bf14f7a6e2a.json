@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.amount, e.currency, e.date, e.category_id, e.description, e.source_url,\n                  e.is_planned, r.id AS \"receipt_id?\", e.created_at, e.updated_at\n           FROM expenses e LEFT JOIN receipts r ON r.expense_id = e.id\n           WHERE e.user_id = $1\n           AND ($4::uuid IS NULL OR e.category_id = $4)\n           AND ($5::uuid IS NULL OR EXISTS (\n                SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.tag_id = $5))\n           AND ($6::bool IS NULL OR e.is_planned = $6)\n           AND ($7::date IS NULL OR e.date >= $7)\n           AND ($8::date IS NULL OR e.date <= $8)\n           AND ($9::text IS NULL OR e.currency = $9)\n           ORDER BY e.date DESC, e.created_at DESC, e.id DESC\n           LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency",
+        "type_info": "Bpchar",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "source_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "source_url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_planned",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "is_planned"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "receipt_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "receipts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "expenses",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Date",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "da9f79ca1f142d461a17dcdceb9b982a306e5b81dbd868524f266bf14f7a6e2a"
+}

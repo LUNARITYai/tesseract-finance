@@ -54,6 +54,8 @@ Docker Compose services:
 
 `api` and `worker` share one Python package and one image base. Only the worker image needs Tesseract. Both mount the `receipts` volume.
 
+The Rust rewrite ([ADR 0002](adr/0002-rewrite-api-in-rust.md)) adds, in the `rust` Compose profile, `api-rs` (port 8001, `api/Dockerfile`) and its own `db-rs` Postgres (`tesseract_finance_rs`). It never shares a database with the Python API. In R1 it serves health, Expenses, Categories and Tags with the HTTP contract of section 7 and the same schema (one baseline sqlx migration); Receipts, the job queue and OCR stay in Python until R2. The test UI runs against it with `npm run start:rs`. The full rewrite of this section happens in R2.
+
 ## 5. Tech stack
 
 - Python 3.12 (3.11+ supported), dependency management with `uv` (`pyproject.toml` + `uv.lock`).
@@ -64,6 +66,7 @@ Docker Compose services:
 - Auth: JWT (`pyjwt`), password hashing with `argon2-cffi` (or `pwdlib`).
 - Tooling: Ruff (lint + format), pytest, `pytest-asyncio`, `httpx` `AsyncClient`.
 - CI: GitHub Actions.
+- The Rust API in `api/` (R1: health, Expenses, Categories, Tags): axum, sqlx (compile-time checked SQL, offline metadata in `api/.sqlx`), utoipa, `rust_decimal`, `tracing`. Toolchain pinned in `api/rust-toolchain.toml`. The Python stack above stays the app in use. This section is rewritten in R2.
 
 ## 6. Data model
 
@@ -170,6 +173,13 @@ Base path: `/api/v1`. JSON in and out. OpenAPI at `/docs`.
   { "detail": "Expense not found", "code": "not_found" }
   ```
   `code` is derived from the status, except where it says more (`image_too_large`). A `422` from request validation keeps FastAPI's default `detail` list. A `422` found later (unknown `category_id` or `tag_ids`, amount or date unknown on Confirm) uses the shape above.
+- **Deliberate differences of the Rust API (R1) from FastAPI**, all in `422` validation errors and edge cases:
+  - `null` for a required PATCH field (`amount`, `currency`, `date`, `is_planned`) gives `loc` `["body", "<field>"]`.
+  - Only the first deserialization error is reported, not one entry per wrong field.
+  - Invalid JSON gives `loc` `["body"]`.
+  - `msg` and `type` wording is the Rust API's own; `loc` and the status are what clients rely on.
+  - The `is_planned` query parameter accepts only `true` and `false`.
+  - An `amount` in exponent notation (`1e2`) is rejected.
 - **Pagination:** `limit` (default 20, max 100) and `offset` (default 0). List responses:
   ```json
   { "items": [ ... ], "total": 57, "limit": 20, "offset": 0 }
@@ -415,11 +425,14 @@ uv run ruff check . && uv run ruff format --check .
 - **OCR tests:** the extractor is tested with text fixtures. Tests marked `@pytest.mark.ocr` run real Tesseract on synthetic images made by `scripts/make_receipt_fixtures.py` (no real receipt photos in the repo). They are skipped when the `tesseract` binary is missing (the Polish ones also without Polish data), and fail instead when `REQUIRE_TESSERACT=1`.
 - **Receipt processing tests** call the processing function directly with the test session, a temporary storage and a fake OCR engine.
 - **Worker tests** run the task through procrastinate's in-memory connector; no running worker process needed.
-- **Migration check** (on a separate database): `alembic upgrade heads`, `alembic downgrade 8c32209ca5db@base` (our branch only), `alembic upgrade heads`, and `alembic check` (no model changes without a migration).
+- **Rust API tests** (`api/tests`): each test is a `#[sqlx::test]` (a fresh database with `api/migrations` applied) that builds the app with the production `build_router` and sends requests with `tower::ServiceExt::oneshot`. Real Postgres, no mocks. Users A and B are two apps on one pool with different `dev_user_email`. The scenarios of the Python API tests are ported one by one, and the ownership rule is tested the same way. Validation errors are pinned by `loc` (as FastAPI reports it); `msg` and `type` are the Rust API's own wording.
+- **Rust schema check:** `scripts/check_schema.py` builds one database with Alembic and one with the sqlx migrations and fails on any schema or Global category seed difference. Offline query metadata (`api/.sqlx`) is checked with `cargo sqlx prepare --check -- --all-targets`.
+- **Rust parity by hand:** before R1 is signed off the test UI is walked through against the Rust API (`npm run start:rs`) on synthetic data: Expense list with each filter and paging, create and edit with a Category and Tags, and a `422` field error in the form. Receipt screens answer `404` there until R2.
+- **Migration check** (Python, on a separate database): `alembic upgrade heads`, `alembic downgrade 8c32209ca5db@base` (our branch only), `alembic upgrade heads`, and `alembic check` (no model changes without a migration).
 
 ## 14. CI (GitHub Actions)
 
-One workflow on pull requests and on pushes to `main`, with two jobs.
+One workflow on pull requests and on pushes to `main`, with the jobs below.
 
 `check`, with a Postgres 16 service container and `REQUIRE_TESSERACT=1`:
 
@@ -429,6 +442,8 @@ One workflow on pull requests and on pushes to `main`, with two jobs.
 4. `pytest`, which includes the migration check (section 13) and the `ocr` tests.
 
 `docker`: build both targets, `api` and `worker` (no push).
+
+`api` (the Rust API, with a Postgres 16 service container): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo sqlx prepare --check -- --all-targets`, the schema check of section 13 (`uv run python scripts/check_schema.py`), and a build of `api/Dockerfile` (no push).
 
 No secrets are needed in CI. From M5, `JWT_SECRET` is a throwaway value set in the workflow.
 
