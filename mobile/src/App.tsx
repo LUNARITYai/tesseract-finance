@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { ExpenseListScreen } from './screens/ExpenseListScreen.js';
+import { NewExpenseScreen } from './screens/NewExpenseScreen.js';
 import './App.css';
 
 export function App({ initialRoute = '/' }: { initialRoute?: string }) {
@@ -12,6 +13,7 @@ export function App({ initialRoute = '/' }: { initialRoute?: string }) {
       <MemoryRouter initialEntries={[initialRoute]}>
         <Routes>
           <Route path="/" element={<ExpenseListScreen />} />
+          <Route path="/expenses/new" element={<NewExpenseScreen />} />
           <Route path="*" element={<ExpenseListScreen />} />
         </Routes>
       </MemoryRouter>

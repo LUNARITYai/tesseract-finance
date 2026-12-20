@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 
 import { listCategories, listExpenses } from '../api/expenses.js';
 import type { Expense } from '../api/expenses.js';
@@ -33,6 +34,7 @@ function ExpenseRow({ expense, categoryName }: { expense: Expense; categoryName:
 }
 
 export function ExpenseListScreen() {
+  const navigate = useNavigate();
   const expenses = useQuery({ queryKey: ['expenses', 'list'], queryFn: () => listExpenses(0) });
   const categories = useQuery({ queryKey: ['categories'], queryFn: listCategories });
 
@@ -65,15 +67,29 @@ export function ExpenseListScreen() {
 
   const names = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
 
+  const addExpense = () => navigate('/expenses/new');
+
   return (
-    <scroll-view className="w-full h-full bg-white" scroll-orientation="vertical">
-      {expenses.data.items.map((expense) => (
-        <ExpenseRow
-          key={expense.id}
-          expense={expense}
-          categoryName={expense.category_id ? names.get(expense.category_id) : undefined}
-        />
-      ))}
-    </scroll-view>
+    <view className="flex flex-col w-full h-full bg-white">
+      <scroll-view className="w-full flex-1" scroll-orientation="vertical">
+        {expenses.data.items.length === 0 && (
+          <view className="flex flex-col items-center p-6">
+            <text className="text-lg text-gray-700">No Expenses yet</text>
+          </view>
+        )}
+        {expenses.data.items.map((expense) => (
+          <ExpenseRow
+            key={expense.id}
+            expense={expense}
+            categoryName={expense.category_id ? names.get(expense.category_id) : undefined}
+          />
+        ))}
+      </scroll-view>
+      <view className="items-center py-3 m-4 bg-blue-600 rounded" bindtap={addExpense}>
+        <text className="font-semibold text-white">
+          {expenses.data.items.length === 0 ? 'Add your first Expense' : 'Add Expense'}
+        </text>
+      </view>
+    </view>
   );
 }

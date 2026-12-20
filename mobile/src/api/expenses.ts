@@ -11,3 +11,11 @@ export const listExpenses = (offset: number) =>
   apiRequest<ExpensePage>('/api/v1/expenses', { query: { limit: PAGE_SIZE, offset } });
 
 export const listCategories = () => apiRequest<Category[]>('/api/v1/categories');
+
+export type Tag = components['schemas']['TagRead'];
+export type ExpenseCreate = components['schemas']['ExpenseCreate'];
+
+export const listTags = () => apiRequest<Tag[]>('/api/v1/tags');
+
+export const createExpense = (body: ExpenseCreate) =>
+  apiRequest<Expense>('/api/v1/expenses', { method: 'POST', body });
