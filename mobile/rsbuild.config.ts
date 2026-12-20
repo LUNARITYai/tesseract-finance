@@ -5,6 +5,10 @@ import { pluginTypeCheck } from '@rsbuild/plugin-type-check';
 
 export default defineConfig({
   source: {
+    define: {
+      // The Rust API's default port on the host as seen from the Android emulator.
+      API_BASE_URL: JSON.stringify(process.env.API_BASE_URL ?? 'http://10.0.2.2:8001'),
+    },
     entry: {
       main: './src/index.tsx',
     },

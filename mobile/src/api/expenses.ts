@@ -1,0 +1,13 @@
+import { apiRequest } from './client.js';
+import type { components } from './schema.js';
+
+export type Expense = components['schemas']['ExpenseRead'];
+export type Category = components['schemas']['CategoryRead'];
+export type ExpensePage = components['schemas']['Page_ExpenseRead'];
+
+export const PAGE_SIZE = 20;
+
+export const listExpenses = (offset: number) =>
+  apiRequest<ExpensePage>('/api/v1/expenses', { query: { limit: PAGE_SIZE, offset } });
+
+export const listCategories = () => apiRequest<Category[]>('/api/v1/categories');

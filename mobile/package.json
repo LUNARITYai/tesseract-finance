@@ -8,11 +8,13 @@
     "preview": "rsbuild preview",
     "lint": "eslint .",
     "typecheck": "tsc -p src/tsconfig.json && tsc -p tsconfig.node.json",
-    "test": "rstest run"
+    "test": "rstest run",
+    "api:types": "cargo run --quiet --manifest-path ../api/Cargo.toml --bin openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts --default-non-nullable false"
   },
   "dependencies": {
     "@lynx-js/lynx-ui": "^3.145.0",
     "@lynx-js/react": "^0.129.3",
+    "@tanstack/react-query": "^5.108.9",
     "react-router": "^6.30.6"
   },
   "devDependencies": {
@@ -33,6 +35,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "^27.4.0",
+    "openapi-typescript": "^7.13.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^3.4.19",
     "typescript": "^6.0.3",
@@ -41,5 +44,10 @@
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  }
 }

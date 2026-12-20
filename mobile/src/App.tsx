@@ -1,15 +1,20 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
-import { StartScreen } from './screens/StartScreen.js';
+import { ExpenseListScreen } from './screens/ExpenseListScreen.js';
 import './App.css';
 
 export function App({ initialRoute = '/' }: { initialRoute?: string }) {
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
-    <MemoryRouter initialEntries={[initialRoute]}>
-      <Routes>
-        <Route path="/" element={<StartScreen />} />
-        <Route path="*" element={<StartScreen />} />
-      </Routes>
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <Routes>
+          <Route path="/" element={<ExpenseListScreen />} />
+          <Route path="*" element={<ExpenseListScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }

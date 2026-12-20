@@ -104,6 +104,17 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - run: rustup toolchain install # the version pinned in api/rust-toolchain.toml
+        working-directory: api
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api
+      - name: Check that the generated API types are up to date
+        env:
+          SQLX_OFFLINE: "true" # the openapi binary needs no database
+        run: |
+          npm run api:types
+          git diff --exit-code -- openapi.json src/api/schema.d.ts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
