@@ -1,0 +1,53 @@
+import { cleanup, render } from '@lynx-js/react/testing-library';
+import { afterEach } from '@rstest/core';
+
+import { App } from '../App.js';
+
+/** What the app sent through `fetch`. */
+export interface RecordedRequest {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+/** What a test answers a request with. */
+export interface StubbedResponse {
+  status?: number;
+  body?: unknown;
+}
+
+export type Answer = (request: RecordedRequest) => StubbedResponse | Promise<StubbedResponse>;
+
+const unanswered: Answer = (request) => {
+  throw new Error(`Unexpected request: ${request.method} ${request.url}`);
+};
+
+afterEach(() => {
+  cleanup();
+});
+
+/**
+ * Renders the whole app with its real router at `route`. The global `fetch` is replaced:
+ * every request is recorded in `requests` and answered by `answer`.
+ */
+export function renderApp(route: string, answer: Answer = unanswered) {
+  const requests: RecordedRequest[] = [];
+
+  globalThis.fetch = (async (input: unknown, init?: { method?: string; body?: string }) => {
+    const recorded: RecordedRequest = {
+      method: init?.method ?? 'GET',
+      url: String(input),
+      body: init?.body === undefined ? undefined : JSON.parse(init.body),
+    };
+    requests.push(recorded);
+    const { status = 200, body } = await answer(recorded);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    };
+  }) as unknown as typeof fetch;
+
+  return { ...render(<App initialRoute={route} />), requests };
+}

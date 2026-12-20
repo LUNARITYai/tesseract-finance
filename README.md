@@ -70,6 +70,19 @@ npm test -- --watch=false
 npm run build
 ```
 
+### Mobile app
+
+The mobile client in [mobile/](mobile) is built with Lynx (ReactLynx) and runs in Lynx Explorer,
+loaded from its dev server. It needs Node 24.15+ or 26+ and, for data, the Rust API. How to run it,
+and how coding agents run and see it, is in [mobile/README.md](mobile/README.md).
+
+```bash
+cd mobile
+npm ci
+npm run dev                  # dev server on :3000
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
 ### Test and lint
 
 Tests need the Compose Postgres on `localhost:5434`:
