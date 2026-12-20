@@ -122,6 +122,7 @@ cp -n .env.example .env                            # postgres:// URL to the db-r
 docker compose --profile rust up -d db-rs
 sqlx migrate run                                   # query! checks SQL against this database
 cargo run                                          # migrates on start, listens on :8001
+cargo run --bin openapi > openapi.json            # prints the OpenAPI document; no database, no server
 cargo test                                         # #[sqlx::test] makes a database per test
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo sqlx prepare --check -- --all-targets        # the committed query metadata is current
