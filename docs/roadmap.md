@@ -30,6 +30,8 @@ The API is being rewritten in Rust in R1 and R2 ([ADR 0002](adr/0002-rewrite-api
 | R1 Rust: Expenses | Expenses, Categories and Tags served by the Rust API in `api/`, same HTTP contract, with CI and a baseline migration of the current schema | Rust, axum, sqlx, tokio, utoipa | [#57](https://github.com/LUNARITYai/tesseract-finance/issues/57) | Done (#67) |
 | R2 Rust: Receipts | Receipts, photos, OCR and Confirm in Rust, on our own `SKIP LOCKED` job queue; switch the database over and remove the Python code | Hand-rolled job queue, processes, image handling in Rust | Not written yet | Next |
 | M5 Auth | Register, log in, JWT on every endpoint (in Rust) | Password hashing, JWT, axum extractors | Not written yet | Planned |
+| M7 Mobile: Expenses | List, add, edit and delete Expenses in a Lynx app in `mobile/`, against the Rust API, verified by agents on the Android emulator ([ADR 0003](adr/0003-lynx-for-mobile.md)) | Lynx, ReactLynx, React Router, TanStack Query, lynx-ui, agent-lynx | [#69](https://github.com/LUNARITYai/tesseract-finance/issues/69) | Next (R1 is done) |
+| M8 Mobile: Receipts | Take or pick a Receipt photo, see its Extraction and Confirm it, in the Lynx app | Native host apps (Sparkling or a native module), multipart upload | Not written yet | Planned (after R2) |
 | M6 MCP (optional) | Manage expenses from an MCP client | TypeScript MCP server over a REST API | Not written yet | Planned |
 
 ## Later (not v1, no specs)
