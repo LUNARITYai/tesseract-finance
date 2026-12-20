@@ -28,10 +28,19 @@ afterEach(() => {
 
 /**
  * Renders the whole app with its real router at `route`. The global `fetch` is replaced:
- * every request is recorded in `requests` and answered by `answer`.
+ * every request is recorded in `requests` and answered by `answer`; UI methods the app invokes
+ * on elements (such as `finishRefresh`) are recorded in `uiMethods`.
  */
 export function renderApp(route: string, answer: Answer = unanswered) {
   const requests: RecordedRequest[] = [];
+  const uiMethods: string[] = [];
+
+  // The test environment cannot invoke UI methods; record them instead.
+  (lynx as unknown as { createSelectorQuery: unknown }).createSelectorQuery = () => ({
+    select: () => ({
+      invoke: ({ method }: { method: string }) => ({ exec: () => void uiMethods.push(method) }),
+    }),
+  });
 
   globalThis.fetch = (async (input: unknown, init?: { method?: string; body?: string }) => {
     const recorded: RecordedRequest = {
@@ -49,5 +58,5 @@ export function renderApp(route: string, answer: Answer = unanswered) {
     };
   }) as unknown as typeof fetch;
 
-  return { ...render(<App initialRoute={route} />), requests };
+  return { ...render(<App initialRoute={route} />), requests, uiMethods };
 }

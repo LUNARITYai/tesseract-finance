@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { listCategories, listExpenses } from '../api/expenses.js';
+import { PAGE_SIZE, listCategories, listExpenses } from '../api/expenses.js';
 import type { Expense } from '../api/expenses.js';
 
 function ExpenseRow({ expense, categoryName }: { expense: Expense; categoryName: string | undefined }) {
@@ -35,13 +36,46 @@ function ExpenseRow({ expense, categoryName }: { expense: Expense; categoryName:
 
 export function ExpenseListScreen() {
   const navigate = useNavigate();
-  const expenses = useQuery({ queryKey: ['expenses', 'list'], queryFn: () => listExpenses(0) });
+  const [pulling, setPulling] = useState(false);
+  const expenses = useInfiniteQuery({
+    queryKey: ['expenses', 'list'],
+    queryFn: ({ pageParam }) => listExpenses(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.length * PAGE_SIZE;
+      return loaded < last.total ? loaded : undefined;
+    },
+  });
   const categories = useQuery({ queryKey: ['categories'], queryFn: listCategories });
 
   const retry = () => {
     'background only';
     void expenses.refetch();
     void categories.refetch();
+  };
+
+  const loadMore = () => {
+    'background only';
+    if (expenses.hasNextPage && !expenses.isFetchingNextPage) void expenses.fetchNextPage();
+  };
+
+  const onRefreshState = (event: { detail: { state: number } }) => {
+    'background only';
+    setPulling(event.detail.state !== 0);
+  };
+
+  const refresh = async () => {
+    'background only';
+    try {
+      await expenses.refetch();
+    } finally {
+      lynx.createSelectorQuery().select('#expense-refresh').invoke({ method: 'finishRefresh' }).exec();
+    }
+  };
+
+  const addExpense = () => {
+    'background only';
+    void navigate('/expenses/new');
   };
 
   if (expenses.isError) {
@@ -67,17 +101,34 @@ export function ExpenseListScreen() {
 
   const names = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
 
-  const addExpense = () => navigate('/expenses/new');
+  const items = expenses.data.pages.flatMap((page) => page.items);
+
+  if (items.length === 0) {
+    return (
+      <view className="flex flex-col items-center justify-center w-full h-full p-6 bg-white">
+        <text className="text-lg font-semibold text-gray-900">No Expenses yet</text>
+        <view className="px-4 py-2 mt-4 bg-blue-600 rounded" bindtap={addExpense}>
+          <text className="text-white">Add your first Expense</text>
+        </view>
+      </view>
+    );
+  }
 
   return (
     <view className="flex flex-col w-full h-full bg-white">
-      <scroll-view className="w-full flex-1" scroll-orientation="vertical">
-        {expenses.data.items.length === 0 && (
-          <view className="flex flex-col items-center p-6">
-            <text className="text-lg text-gray-700">No Expenses yet</text>
-          </view>
-        )}
-        {expenses.data.items.map((expense) => (
+    <refresh id="expense-refresh" className="w-full flex-1" enable-refresh={true} bindstartrefresh={refresh}
+      bindrefreshstatechange={onRefreshState}
+    >
+      <refresh-header className="flex items-center justify-center w-full h-16">
+        {pulling && <text className="text-gray-500">Refreshing…</text>}
+      </refresh-header>
+      <scroll-view
+        className="w-full h-full bg-white"
+        scroll-orientation="vertical"
+        lower-threshold={200}
+        bindscrolltolower={loadMore}
+      >
+        {items.map((expense) => (
           <ExpenseRow
             key={expense.id}
             expense={expense}
@@ -85,11 +136,10 @@ export function ExpenseListScreen() {
           />
         ))}
       </scroll-view>
-      <view className="items-center py-3 m-4 bg-blue-600 rounded" bindtap={addExpense}>
-        <text className="font-semibold text-white">
-          {expenses.data.items.length === 0 ? 'Add your first Expense' : 'Add Expense'}
-        </text>
-      </view>
+    </refresh>
+    <view className="items-center py-3 m-4 bg-blue-600 rounded" bindtap={addExpense}>
+      <text className="font-semibold text-white">Add Expense</text>
+    </view>
     </view>
   );
 }

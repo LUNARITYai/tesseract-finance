@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { expect, test } from '@rstest/core';
-import { fireEvent } from '@lynx-js/react/testing-library';
+import { createEvent, fireEvent, waitFor } from '@lynx-js/react/testing-library';
 
 import { renderApp } from '../test/renderApp.js';
 import type { Answer } from '../test/renderApp.js';
@@ -103,4 +103,81 @@ test('an unreachable API shows a message and Try again requests the list again',
 
   expect(await findByText('Milk')).toBeInTheDocument();
   expect(requests.filter((r) => r.url.includes('/expenses')).length).toBe(before + 1);
+});
+
+/** An API with `total` Expenses described "Expense 1".."Expense N", served by limit/offset. */
+function pagedApi(total: number): Answer {
+  const all = Array.from({ length: total }, (_, i) =>
+    expense({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, description: `Expense ${i + 1}` }),
+  );
+  return (request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/v1/categories') return { body: [groceries] };
+    const limit = Number(url.searchParams.get('limit'));
+    const offset = Number(url.searchParams.get('offset'));
+    return { body: expensePage(all.slice(offset, offset + limit), { total, limit, offset }) };
+  };
+}
+
+const fire = (container: HTMLElement, selector: string, name: string) => {
+  const element = container.querySelector(selector)!;
+  element.dispatchEvent(createEvent(`bindEvent:${name}`, element, { eventType: 'bindEvent', eventName: name }));
+};
+const scrollToEnd = (container: HTMLElement) => fire(container, 'scroll-view', 'scrolltolower');
+const pullDown = (container: HTMLElement) => fire(container, 'refresh', 'startrefresh');
+
+const expenseOffsets = (requests: { url: string }[]) =>
+  requests.filter((r) => r.url.includes('/expenses')).map((r) => new URL(r.url).searchParams.get('offset'));
+
+test('reaching the end of the list requests the next page and appends it', async () => {
+  const { findByText, container, requests } = renderApp('/', pagedApi(45));
+
+  await findByText('Expense 1');
+  scrollToEnd(container);
+
+  expect(await findByText('Expense 21')).toBeInTheDocument();
+  expect(await findByText('Expense 1')).toBeInTheDocument();
+  expect(expenseOffsets(requests)).toEqual(['0', '20']);
+});
+
+test('no request is made once all Expenses are shown', async () => {
+  const { findByText, container, requests } = renderApp('/', pagedApi(25));
+
+  await findByText('Expense 1');
+  scrollToEnd(container);
+  await findByText('Expense 25');
+  scrollToEnd(container);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(expenseOffsets(requests)).toEqual(['0', '20']);
+});
+
+test('pulling the list down requests the first page again and shows the fresh list', async () => {
+  let fresh = false;
+  const stale = pagedApi(2);
+  const { findByText, queryByText, container, requests, uiMethods } = renderApp('/', (request) => {
+    if (fresh && request.url.includes('/expenses')) {
+      return { body: expensePage([expense({ id: '00000000-0000-4000-8000-0000000000f1', description: 'Brand new' })]) };
+    }
+    return stale(request);
+  });
+
+  await findByText('Expense 1');
+  fresh = true;
+  pullDown(container);
+
+  expect(await findByText('Brand new')).toBeInTheDocument();
+  expect(queryByText('Expense 1')).not.toBeInTheDocument();
+  expect(expenseOffsets(requests)).toEqual(['0', '0']);
+  await waitFor(() => expect(uiMethods).toContain('finishRefresh'));
+});
+
+test('an empty list shows an empty state whose add action opens the new Expense route', async () => {
+  const { findByText, queryByText } = renderApp('/', pagedApi(0));
+
+  expect(await findByText('No Expenses yet')).toBeInTheDocument();
+  fireEvent.tap(await findByText('Add your first Expense'));
+
+  expect(queryByText('No Expenses yet')).not.toBeInTheDocument();
+  expect(await findByText('New Expense')).toBeInTheDocument();
 });
