@@ -70,6 +70,19 @@ npm test -- --watch=false
 npm run build
 ```
 
+### Mobile app
+
+The mobile client in [mobile/](mobile) is built with Lynx (ReactLynx) and runs in Lynx Explorer,
+loaded from its dev server. It needs Node 24.15+ or 26+ and, for data, the Rust API. How to run it,
+and how coding agents run and see it, is in [mobile/README.md](mobile/README.md).
+
+```bash
+cd mobile
+npm ci
+npm run dev                  # dev server on :3000
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
 ### Test and lint
 
 Tests need the Compose Postgres on `localhost:5434`:
@@ -109,6 +122,7 @@ cp -n .env.example .env                            # postgres:// URL to the db-r
 docker compose --profile rust up -d db-rs
 sqlx migrate run                                   # query! checks SQL against this database
 cargo run                                          # migrates on start, listens on :8001
+cargo run --bin openapi > openapi.json            # prints the OpenAPI document; no database, no server
 cargo test                                         # #[sqlx::test] makes a database per test
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo sqlx prepare --check -- --all-targets        # the committed query metadata is current

@@ -37,6 +37,27 @@ async fn docs_serve_the_openapi_with_health(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn openapi_bin_prints_what_the_server_serves(pool: PgPool) {
+    let app = app(pool);
+    let served = get(&app, "/openapi.json").await.json();
+
+    // No DATABASE_URL and no server: the command must work offline.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_openapi"))
+        .env_remove("DATABASE_URL")
+        .output()
+        .expect("the openapi command runs");
+
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let printed: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("stdout is the OpenAPI JSON");
+    assert_eq!(printed, served);
+}
+
+#[sqlx::test]
 async fn wrong_method_uses_error_shape(pool: PgPool) {
     let app = app(pool);
 
