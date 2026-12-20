@@ -12,6 +12,14 @@ export function App({ initialRoute = '/' }: { initialRoute?: string }) {
       <MemoryRouter initialEntries={[initialRoute]}>
         <Routes>
           <Route path="/" element={<ExpenseListScreen />} />
+          <Route
+            path="/expenses/new"
+            element={
+              <view className="flex items-center justify-center w-full h-full bg-white">
+                <text className="text-lg text-gray-900">New Expense</text>
+              </view>
+            }
+          />
           <Route path="*" element={<ExpenseListScreen />} />
         </Routes>
       </MemoryRouter>
