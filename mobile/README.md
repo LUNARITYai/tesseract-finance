@@ -71,6 +71,16 @@ Read the `lynx-devtool` skill before debugging. Every `agent-lynx` command below
    `--client` and `--session`.
 8. **Stop**: `npx agent-lynx simulator stop --client <clientId>`, and stop the dev server.
 
+**Limits of the simulator** (Lynxtron 0.0.34):
+
+- `fetch` never settles there, and the simulator's `fetch` is not the bare global the client calls.
+  So check network behaviour in Lynx Explorer on a device or emulator. For simulator checks, put a
+  temporary synthetic stub of `apiRequest` in `src/api/client.ts` (in-memory data, answering the
+  paths the screen uses) and revert it before committing.
+- Pull-to-refresh was not verified in the simulator.
+- The native `<input>` shows only typed text or what `setValue` put there. That is why `TextField`
+  calls `setValue` through a selector query when `value` changes from outside.
+
 The Rust API runs on the host. In the simulator it is `http://localhost:<port>`; on the Android
 emulator the host is `http://10.0.2.2:<port>`.
 

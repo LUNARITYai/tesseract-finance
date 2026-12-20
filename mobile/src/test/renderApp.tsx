@@ -22,8 +22,18 @@ const unanswered: Answer = (request) => {
   throw new Error(`Unexpected request: ${request.method} ${request.url}`);
 };
 
+let rendering = false;
+
+function installAnimationFrame() {
+  const l = lynx as unknown as { requestAnimationFrame?: (callback: () => void) => number };
+  // Frames still queued when a test ends are dropped: they would run against a torn-down environment.
+  l.requestAnimationFrame ??= (callback) => setTimeout(() => rendering && callback(), 0) as unknown as number;
+  rendering = true;
+}
+
 afterEach(() => {
   cleanup();
+  rendering = false;
 });
 
 /**
@@ -41,6 +51,9 @@ export function renderApp(route: string, answer: Answer = unanswered) {
       invoke: ({ method }: { method: string }) => ({ exec: () => void uiMethods.push(method) }),
     }),
   });
+
+  // lynx-ui's Dialog schedules its enter and leave animations with it; the test environment has none.
+  installAnimationFrame();
 
   globalThis.fetch = (async (input: unknown, init?: { method?: string; body?: string }) => {
     const recorded: RecordedRequest = {

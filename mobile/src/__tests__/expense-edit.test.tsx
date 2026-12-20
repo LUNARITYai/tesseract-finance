@@ -144,3 +144,65 @@ test('a missing Expense says so and offers a way back to the list', async () => 
 
   expect(await findByText('Add Expense')).toBeInTheDocument();
 });
+
+/** The API holding `stored` until a `DELETE`; `onDelete` can answer it instead. */
+function apiWithDelete(onDelete?: Answer): Answer {
+  let present = true;
+  const base = api();
+  return (request) => {
+    const url = new URL(request.url);
+    const item = `/api/v1/expenses/${stored.id}`;
+    if (url.pathname === item && request.method === 'DELETE') {
+      if (onDelete) return onDelete(request);
+      present = false;
+      return { status: 204 };
+    }
+    if (url.pathname === '/api/v1/expenses' && !present) return { body: expensePage([]) };
+    return base(request);
+  };
+}
+const deletes = (requests: { method: string; url: string; body: unknown }[]) =>
+  requests.filter((r) => r.method === 'DELETE');
+
+test('confirming the delete dialog sends one DELETE and the list no longer shows the Expense', async () => {
+  const { findByText, queryByText, requests } = renderApp('/', apiWithDelete());
+
+  fireEvent.tap(await findByText('Weekly shop'));
+  await findByText('Edit Expense');
+  fireEvent.tap(await findByText('Delete'));
+  expect(await findByText('Delete this Expense?')).toBeInTheDocument();
+  expect(deletes(requests)).toHaveLength(0);
+  fireEvent.tap(await findByText('Confirm delete'));
+
+  expect(await findByText('No Expenses yet')).toBeInTheDocument();
+  expect(queryByText('Edit Expense')).toBeNull();
+  expect(queryByText('Weekly shop')).toBeNull();
+  const sent = deletes(requests);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].url).toContain(`/api/v1/expenses/${stored.id}`);
+});
+
+test('cancelling the delete dialog sends nothing and keeps the form', async () => {
+  const { findByText, queryByText, container, requests } = renderApp('/', apiWithDelete());
+
+  fireEvent.tap(await findByText('Weekly shop'));
+  await findByText('Edit Expense');
+  typeInto(field(container, 'amount'), '31.00');
+  fireEvent.tap(await findByText('Delete'));
+  fireEvent.tap(await findByText('Keep'));
+
+  await waitFor(() => expect(queryByText('Delete this Expense?')).toBeNull());
+  expect(deletes(requests)).toHaveLength(0);
+  expect(value(container, 'amount')).toBe('31.00');
+});
+
+test('a 404 on delete also returns to the list', async () => {
+  const { findByText, queryByText } = renderApp('/', apiWithDelete(() => ({ status: 404 })));
+
+  fireEvent.tap(await findByText('Weekly shop'));
+  await findByText('Edit Expense');
+  fireEvent.tap(await findByText('Delete'));
+  fireEvent.tap(await findByText('Confirm delete'));
+
+  await waitFor(() => expect(queryByText('Edit Expense')).toBeNull());
+});

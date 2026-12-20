@@ -26,3 +26,6 @@ export const getExpense = (id: string) => apiRequest<Expense>(`/api/v1/expenses/
 
 export const updateExpense = (id: string, body: ExpensePatch) =>
   apiRequest<Expense>(`/api/v1/expenses/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+
+export const deleteExpense = (id: string) =>
+  apiRequest<void>(`/api/v1/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
