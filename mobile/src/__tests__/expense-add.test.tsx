@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { expect, test } from '@rstest/core';
+import { afterEach, expect, test } from '@rstest/core';
 import { fireEvent } from '@lynx-js/react/testing-library';
 
 import { renderApp } from '../test/renderApp.js';
@@ -241,4 +241,82 @@ test('a double tap on Save sends one request', async () => {
 
   await findByText('Add Expense');
   expect(posts(requests)).toHaveLength(1);
+});
+
+test.each([
+  ['amount', '0', 'The amount must be above 0'],
+  ['amount', '-5', 'The amount must be above 0'],
+  ['amount', '1.234', 'At most two decimals'],
+  ['currency', 'PL', 'The currency is three letters'],
+  ['currency', 'P1N', 'The currency is three letters'],
+  ['date', '2026-02-30', 'This is not a real date'],
+  ['description', 'x'.repeat(501), 'At most 500 characters'],
+])('a %s of %j is refused before anything is sent', async (id, typed, message) => {
+  const { findByText, container, requests } = renderApp('/expenses/new', api());
+
+  typeInto(field(container, 'amount'), id === 'amount' ? typed : '5');
+  if (id !== 'amount') typeInto(field(container, id), typed);
+  fireEvent.tap(await findByText('Save'));
+
+  expect(await findByText(message)).toBeInTheDocument();
+  expect(posts(requests)).toHaveLength(0);
+});
+
+test('the description input allows exactly the 500 characters the rule allows', async () => {
+  const { findByText, container } = renderApp('/expenses/new', api());
+
+  await findByText('New Expense');
+
+  expect(field(container, 'description').getAttribute('maxlength')).toBe('500');
+});
+
+test('Today is the local date, not the UTC date', async () => {
+  const realTZ = process.env.TZ;
+  const RealDate = Date;
+  // 2026-12-19 12:00 UTC is already the 20th at UTC+14.
+  const now = RealDate.UTC(2026, 11, 19, 12, 0, 0);
+  process.env.TZ = 'Pacific/Kiritimati';
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length === 0 ? [now] : args) as [number]));
+    }
+    static now() {
+      return now;
+    }
+  } as DateConstructor;
+  restore = () => {
+    globalThis.Date = RealDate;
+    if (realTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = realTZ;
+  };
+
+  const { findByText, container } = renderApp('/expenses/new', api());
+  fireEvent.tap(await findByText('Yesterday'));
+  expect(value(container, 'date')).toBe('2026-12-19');
+  fireEvent.tap(await findByText('Today'));
+  expect(value(container, 'date')).toBe('2026-12-20');
+});
+
+let restore = () => {};
+afterEach(() => restore());
+
+test('a 404 on save says the Expense no longer exists', async () => {
+  const { findByText, container } = renderApp('/expenses/new', api(() => ({ status: 404 })));
+
+  typeInto(field(container, 'amount'), '5');
+  fireEvent.tap(await findByText('Save'));
+
+  expect(await findByText('This Expense no longer exists.')).toBeInTheDocument();
+});
+
+test('a 409 in the {detail, code} shape shows its detail above the form', async () => {
+  const { findByText, container } = renderApp(
+    '/expenses/new',
+    api(() => ({ status: 409, body: { detail: 'Receipt already confirmed', code: 'receipt_confirmed' } })),
+  );
+
+  typeInto(field(container, 'amount'), '5');
+  fireEvent.tap(await findByText('Save'));
+
+  expect(await findByText('Receipt already confirmed')).toBeInTheDocument();
 });

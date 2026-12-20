@@ -1,56 +1,33 @@
 import { DialogBackdrop, DialogContent, DialogRoot, DialogView } from '@lynx-js/lynx-ui';
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useParams } from 'react-router';
 
-import { NotFoundError } from '../api/client.js';
+import { NotFoundError, UnreachableError } from '../api/client.js';
 import { deleteExpense, getExpense, updateExpense } from '../api/expenses.js';
-import type { Expense } from '../api/expenses.js';
+import { queryKeys } from '../api/queryKeys.js';
 import { ExpenseForm } from './ExpenseForm.js';
-import type { ExpenseFormDraft, ExpenseFormValues } from './expenseFormRules.js';
-
-function draftOf(expense: Expense): ExpenseFormDraft {
-  return {
-    amount: expense.amount,
-    currency: expense.currency,
-    date: expense.date,
-    description: expense.description ?? '',
-    categoryId: expense.category_id ?? null,
-    tagIds: expense.tags.map((t) => t.id),
-    isPlanned: expense.is_planned,
-  };
-}
-
-function Header({ title, onBack, backLabel }: { title: string; onBack: () => void; backLabel: string }) {
-  return (
-    <view className="flex flex-row items-center justify-between px-4 py-3 border-b border-gray-200">
-      <text className="text-xl font-semibold text-gray-900">{title}</text>
-      <view className="px-3 py-1" bindtap={onBack}>
-        <text className="text-blue-600">{backLabel}</text>
-      </view>
-    </view>
-  );
-}
+import { Header } from './Header.js';
+import { StatusPanel } from './StatusPanel.js';
+import { useGoHome } from './useGoHome.js';
+import { draftOf, explainFailure } from './expenseFormRules.js';
+import type { ExpenseFormValues } from './expenseFormRules.js';
 
 export function EditExpenseScreen() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const { goHome, refreshAndGoHome } = useGoHome();
   // `gcTime: 0`: the form starts from what the API says now, never from a cached copy.
-  const expense = useQuery({ queryKey: ['expenses', id], queryFn: () => getExpense(id), gcTime: 0 });
-
-  const back = () => {
-    'background only';
-    void navigate('/', { replace: true });
-  };
+  const expense = useQuery({ queryKey: queryKeys.expense(id), queryFn: () => getExpense(id), gcTime: 0 });
 
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | undefined>();
 
   const confirmDelete = async () => {
     'background only';
     if (deleting) return;
     setDeleting(true);
+    setDeleteError(undefined);
     try {
       await deleteExpense(id);
     } catch (error) {
@@ -58,49 +35,62 @@ export function EditExpenseScreen() {
       if (!(error instanceof NotFoundError)) {
         setDeleting(false);
         setConfirming(false);
-        throw error;
+        setDeleteError(explainFailure(error).form);
+        return;
       }
     }
-    await queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    void navigate('/', { replace: true });
+    await refreshAndGoHome();
   };
 
   const submit = async (values: ExpenseFormValues) => {
     'background only';
     await updateExpense(id, values);
-    // By key prefix: the list in all its shapes and this Expense.
-    await queryClient.invalidateQueries({ queryKey: ['expenses'] });
-    void navigate('/', { replace: true });
+    await refreshAndGoHome();
+  };
+
+  const retry = () => {
+    'background only';
+    void expense.refetch();
+  };
+
+  const askDelete = () => {
+    'background only';
+    setConfirming(true);
+  };
+
+  const keep = () => {
+    'background only';
+    setConfirming(false);
   };
 
   if (expense.isError) {
-    const missing = expense.error instanceof NotFoundError;
+    if (expense.error instanceof NotFoundError) {
+      return <StatusPanel message="This Expense no longer exists" actions={[{ label: 'Back to the list', onTap: goHome }]} />;
+    }
     return (
-      <view className="flex flex-col items-center justify-center w-full h-full p-6 bg-white">
-        <text className="text-lg font-semibold text-gray-900">
-          {missing ? 'This Expense no longer exists' : 'Could not load this Expense'}
-        </text>
-        <view className="px-4 py-2 mt-4 bg-blue-600 rounded" bindtap={back}>
-          <text className="text-white">Back to the list</text>
-        </view>
-      </view>
+      <StatusPanel
+        message={expense.error instanceof UnreachableError ? 'Cannot reach the API' : 'Could not load this Expense'}
+        actions={[
+          { label: 'Try again', onTap: retry },
+          { label: 'Back to the list', onTap: goHome },
+        ]}
+      />
     );
   }
 
-  if (!expense.data) {
-    return (
-      <view className="flex items-center justify-center w-full h-full bg-white">
-        <text className="text-gray-500">Loading…</text>
-      </view>
-    );
-  }
+  if (!expense.data) return <StatusPanel />;
 
   return (
     <view className="flex flex-col w-full h-full bg-white">
-      <Header title="Edit Expense" backLabel="Cancel" onBack={back} />
+      <Header title="Edit Expense" backLabel="Cancel" onBack={goHome} />
+      {deleteError && (
+        <view className="p-3 mx-4 mt-4 bg-red-100 rounded">
+          <text className="text-red-800" data-testid="delete-error">{deleteError}</text>
+        </view>
+      )}
       <ExpenseForm initial={draftOf(expense.data)} submitLabel="Save" onSubmit={submit} />
       <view className="px-4 pb-6">
-        <view className="px-4 py-2 border border-red-600 rounded items-center" bindtap={() => setConfirming(true)}>
+        <view className="px-4 py-2 border border-red-600 rounded items-center" bindtap={askDelete}>
           <text className="text-red-600">Delete</text>
         </view>
       </view>
@@ -112,7 +102,7 @@ export function EditExpenseScreen() {
               <text className="text-lg font-semibold text-gray-900">Delete this Expense?</text>
               <text className="mt-2 text-gray-600">This cannot be undone.</text>
               <view className="flex flex-row justify-end mt-6">
-                <view className="px-4 py-2" bindtap={() => setConfirming(false)}>
+                <view className="px-4 py-2" bindtap={keep}>
                   <text className="text-gray-700">Keep</text>
                 </view>
                 <view className="px-4 py-2 ml-2 bg-red-600 rounded" bindtap={confirmDelete}>

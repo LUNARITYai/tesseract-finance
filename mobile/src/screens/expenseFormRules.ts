@@ -1,3 +1,4 @@
+import type { Expense } from '../api/expenses.js';
 import { CodedError, HttpError, NotFoundError, UnreachableError, ValidationError } from '../api/client.js';
 
 /** What the form holds while the user types. */
@@ -81,6 +82,19 @@ export function draftToValues(draft: ExpenseFormDraft): ExpenseFormValues {
     category_id: draft.categoryId,
     tag_ids: draft.tagIds,
     is_planned: draft.isPlanned,
+  };
+}
+
+/** The form's draft for an existing Expense. */
+export function draftOf(expense: Expense): ExpenseFormDraft {
+  return {
+    amount: expense.amount,
+    currency: expense.currency,
+    date: expense.date,
+    description: expense.description ?? '',
+    categoryId: expense.category_id ?? null,
+    tagIds: expense.tags.map((t) => t.id),
+    isPlanned: expense.is_planned,
   };
 }
 

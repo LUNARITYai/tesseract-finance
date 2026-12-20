@@ -206,3 +206,53 @@ test('a 404 on delete also returns to the list', async () => {
 
   await waitFor(() => expect(queryByText('Edit Expense')).toBeNull());
 });
+
+test('a load failure says the API cannot be reached, Try again loads the Expense, Back leaves', async () => {
+  let reachable = false;
+  const { findByText } = renderApp('/expenses/' + stored.id, (request) => {
+    if (!reachable) throw new TypeError('Network request failed');
+    return api()(request);
+  });
+
+  expect(await findByText('Cannot reach the API')).toBeInTheDocument();
+  reachable = true;
+  fireEvent.tap(await findByText('Try again'));
+
+  expect(await findByText('Edit Expense')).toBeInTheDocument();
+});
+
+test('a load failure offers a way back to the list', async () => {
+  const { findByText } = renderApp('/expenses/' + stored.id, (request) => {
+    if (request.url.includes('/expenses/')) return { status: 500 };
+    return api()(request);
+  });
+
+  expect(await findByText('Could not load this Expense')).toBeInTheDocument();
+  fireEvent.tap(await findByText('Back to the list'));
+
+  expect(await findByText('Add Expense')).toBeInTheDocument();
+});
+
+test('a 404 on save says the Expense no longer exists and keeps the form', async () => {
+  const { findByText } = renderApp('/expenses/' + stored.id, api(stored, () => ({ status: 404 })));
+
+  await findByText('Edit Expense');
+  fireEvent.tap(await findByText('Save'));
+
+  expect(await findByText('This Expense no longer exists.')).toBeInTheDocument();
+  expect(await findByText('Edit Expense')).toBeInTheDocument();
+});
+
+test('a failed delete closes the dialog, says why above the form and keeps the form', async () => {
+  const { findByText, queryByText, container } = renderApp('/', apiWithDelete(() => ({ status: 500 })));
+
+  fireEvent.tap(await findByText('Weekly shop'));
+  await findByText('Edit Expense');
+  typeInto(field(container, 'amount'), '31.00');
+  fireEvent.tap(await findByText('Delete'));
+  fireEvent.tap(await findByText('Confirm delete'));
+
+  expect(await findByText('The API answered 500. Try again.')).toBeInTheDocument();
+  await waitFor(() => expect(queryByText('Delete this Expense?')).toBeNull());
+  expect(value(container, 'amount')).toBe('31.00');
+});

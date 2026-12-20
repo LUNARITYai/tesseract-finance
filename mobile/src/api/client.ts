@@ -65,20 +65,18 @@ function url(path: string, query: ApiRequestOptions['query']): string {
 
 async function failure(status: number, response: { json(): Promise<unknown> }): Promise<Error> {
   if (status === 404) return new NotFoundError();
-  let body: unknown;
+  let body: { detail?: unknown; code?: unknown } | null;
   try {
-    body = await response.json();
+    body = (await response.json()) as typeof body;
   } catch {
     return new HttpError(status);
   }
-  const detail = (body as { detail?: unknown } | null)?.detail;
-  if ((status === 422 || status === 409) && Array.isArray(detail)) {
-    return new ValidationError(detail as FieldError[]);
-  }
-  const code = (body as { code?: unknown } | null)?.code;
+  const { detail, code } = body ?? {};
+  // `{detail, code}` is a CodedError whatever the status; a `loc`/`msg` list is field errors, `422` only.
   if ((status === 422 || status === 409) && typeof detail === 'string' && typeof code === 'string') {
     return new CodedError(status, code, detail);
   }
+  if (status === 422 && Array.isArray(detail)) return new ValidationError(detail as FieldError[]);
   return new HttpError(status);
 }
 

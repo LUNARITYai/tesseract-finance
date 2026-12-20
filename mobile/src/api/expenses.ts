@@ -22,10 +22,12 @@ export const createExpense = (body: ExpenseCreate) =>
 
 export type ExpensePatch = components['schemas']['ExpensePatch'];
 
-export const getExpense = (id: string) => apiRequest<Expense>(`/api/v1/expenses/${encodeURIComponent(id)}`);
+const expenseUrl = (id: string) => `/api/v1/expenses/${encodeURIComponent(id)}`;
+
+export const getExpense = (id: string) => apiRequest<Expense>(expenseUrl(id));
 
 export const updateExpense = (id: string, body: ExpensePatch) =>
-  apiRequest<Expense>(`/api/v1/expenses/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+  apiRequest<Expense>(expenseUrl(id), { method: 'PATCH', body });
 
 export const deleteExpense = (id: string) =>
-  apiRequest<void>(`/api/v1/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  apiRequest<void>(expenseUrl(id), { method: 'DELETE' });

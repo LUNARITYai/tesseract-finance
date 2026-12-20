@@ -2,7 +2,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { PAGE_SIZE, listCategories, listExpenses } from '../api/expenses.js';
+import { UnreachableError } from '../api/client.js';
+import { listCategories, listExpenses } from '../api/expenses.js';
+import { queryKeys } from '../api/queryKeys.js';
+import { StatusPanel } from './StatusPanel.js';
 import type { Expense } from '../api/expenses.js';
 
 function ExpenseRow({
@@ -46,15 +49,16 @@ export function ExpenseListScreen() {
   const navigate = useNavigate();
   const [pulling, setPulling] = useState(false);
   const expenses = useInfiniteQuery({
-    queryKey: ['expenses', 'list'],
+    queryKey: queryKeys.expenseList,
     queryFn: ({ pageParam }) => listExpenses(pageParam),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
-      const loaded = pages.length * PAGE_SIZE;
-      return loaded < last.total ? loaded : undefined;
+      // What has actually arrived, whatever page size the API chose to serve.
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
     },
   });
-  const categories = useQuery({ queryKey: ['categories'], queryFn: listCategories });
+  const categories = useQuery({ queryKey: queryKeys.categories, queryFn: listCategories });
 
   const retry = () => {
     'background only';
@@ -62,9 +66,14 @@ export function ExpenseListScreen() {
     void categories.refetch();
   };
 
+  const retryNextPage = () => {
+    'background only';
+    void expenses.fetchNextPage();
+  };
+
   const loadMore = () => {
     'background only';
-    if (expenses.hasNextPage && !expenses.isFetchingNextPage) void expenses.fetchNextPage();
+    if (expenses.hasNextPage && !expenses.isFetchingNextPage && !expenses.isError) void expenses.fetchNextPage();
   };
 
   const onRefreshState = (event: { detail: { state: number } }) => {
@@ -75,7 +84,7 @@ export function ExpenseListScreen() {
   const refresh = async () => {
     'background only';
     try {
-      await expenses.refetch();
+      await Promise.all([expenses.refetch(), categories.refetch()]);
     } finally {
       lynx.createSelectorQuery().select('#expense-refresh').invoke({ method: 'finishRefresh' }).exec();
     }
@@ -91,69 +100,58 @@ export function ExpenseListScreen() {
     void navigate(`/expenses/${id}`);
   };
 
-  if (expenses.isError) {
+  // A failed next page leaves the loaded Expenses on screen; the full-screen error is for when there are none.
+  if (expenses.isError && !expenses.data) {
     return (
-      <view className="flex flex-col items-center justify-center w-full h-full p-6 bg-white">
-        <text className="text-lg font-semibold text-gray-900">
-          {expenses.error.name === 'UnreachableError' ? 'Cannot reach the API' : 'Could not load your Expenses'}
-        </text>
-        <view className="px-4 py-2 mt-4 bg-blue-600 rounded" bindtap={retry}>
-          <text className="text-white">Try again</text>
-        </view>
-      </view>
+      <StatusPanel
+        message={expenses.error instanceof UnreachableError ? 'Cannot reach the API' : 'Could not load your Expenses'}
+        actions={[{ label: 'Try again', onTap: retry }]}
+      />
     );
   }
 
-  if (!expenses.data) {
-    return (
-      <view className="flex items-center justify-center w-full h-full bg-white">
-        <text className="text-gray-500">Loading…</text>
-      </view>
-    );
-  }
+  if (!expenses.data) return <StatusPanel />;
 
   const names = new Map((categories.data ?? []).map((c) => [c.id, c.name]));
 
   const items = expenses.data.pages.flatMap((page) => page.items);
 
   if (items.length === 0) {
-    return (
-      <view className="flex flex-col items-center justify-center w-full h-full p-6 bg-white">
-        <text className="text-lg font-semibold text-gray-900">No Expenses yet</text>
-        <view className="px-4 py-2 mt-4 bg-blue-600 rounded" bindtap={addExpense}>
-          <text className="text-white">Add your first Expense</text>
-        </view>
-      </view>
-    );
+    return <StatusPanel message="No Expenses yet" actions={[{ label: 'Add your first Expense', onTap: addExpense }]} />;
   }
 
   return (
     <view className="flex flex-col w-full h-full bg-white">
-    <refresh id="expense-refresh" className="w-full flex-1" enable-refresh={true} bindstartrefresh={refresh}
-      bindrefreshstatechange={onRefreshState}
-    >
-      <refresh-header className="flex items-center justify-center w-full h-16">
-        {pulling && <text className="text-gray-500">Refreshing…</text>}
-      </refresh-header>
-      <scroll-view
-        className="w-full h-full bg-white"
-        scroll-orientation="vertical"
-        lower-threshold={200}
-        bindscrolltolower={loadMore}
+      <refresh id="expense-refresh" className="w-full flex-1" enable-refresh={true} bindstartrefresh={refresh}
+        bindrefreshstatechange={onRefreshState}
       >
-        {items.map((expense) => (
-          <ExpenseRow
-            key={expense.id}
-            expense={expense}
-            onOpen={() => openExpense(expense.id)}
-            categoryName={expense.category_id ? names.get(expense.category_id) : undefined}
-          />
-        ))}
-      </scroll-view>
-    </refresh>
-    <view className="items-center py-3 m-4 bg-blue-600 rounded" bindtap={addExpense}>
-      <text className="font-semibold text-white">Add Expense</text>
-    </view>
+        <refresh-header className="flex items-center justify-center w-full h-16">
+          {pulling && <text className="text-gray-500">Refreshing…</text>}
+        </refresh-header>
+        <scroll-view
+          className="w-full h-full bg-white"
+          scroll-orientation="vertical"
+          lower-threshold={200}
+          bindscrolltolower={loadMore}
+        >
+          {items.map((expense) => (
+            <ExpenseRow
+              key={expense.id}
+              expense={expense}
+              onOpen={() => openExpense(expense.id)}
+              categoryName={expense.category_id ? names.get(expense.category_id) : undefined}
+            />
+          ))}
+          {expenses.isError && (
+            <view className="items-center p-4" bindtap={retryNextPage}>
+              <text className="text-red-600">Could not load more Expenses. Tap to try again</text>
+            </view>
+          )}
+        </scroll-view>
+      </refresh>
+      <view className="items-center py-3 m-4 bg-blue-600 rounded" bindtap={addExpense}>
+        <text className="font-semibold text-white">Add Expense</text>
+      </view>
     </view>
   );
 }

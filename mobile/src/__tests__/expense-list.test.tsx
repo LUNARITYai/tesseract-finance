@@ -181,3 +181,61 @@ test('an empty list shows an empty state whose add action opens the new Expense 
   expect(queryByText('No Expenses yet')).not.toBeInTheDocument();
   expect(await findByText('New Expense')).toBeInTheDocument();
 });
+
+test('pages are followed by the Expenses actually received, not by the page size', async () => {
+  const all = Array.from({ length: 25 }, (_, i) =>
+    expense({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, description: `Expense ${i + 1}` }),
+  );
+  // This API serves at most 10 per page, whatever limit is asked for.
+  const { findByText, container, requests } = renderApp('/', (request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/v1/categories') return { body: [groceries] };
+    const offset = Number(url.searchParams.get('offset'));
+    return { body: expensePage(all.slice(offset, offset + 10), { total: 25, limit: 10, offset }) };
+  });
+
+  await findByText('Expense 1');
+  scrollToEnd(container);
+  await findByText('Expense 11');
+  scrollToEnd(container);
+  await findByText('Expense 25');
+
+  expect(expenseOffsets(requests)).toEqual(['0', '10', '20']);
+});
+
+test('a failed next page keeps the loaded Expenses and offers to try again', async () => {
+  let failing = true;
+  const paged = pagedApi(45);
+  const { findByText, queryByText, container } = renderApp('/', (request) => {
+    if (failing && new URL(request.url).searchParams.get('offset') === '20') return { status: 500 };
+    return paged(request);
+  });
+
+  await findByText('Expense 1');
+  scrollToEnd(container);
+
+  expect(await findByText('Could not load more Expenses. Tap to try again')).toBeInTheDocument();
+  expect(await findByText('Expense 1')).toBeInTheDocument();
+  expect(queryByText('Could not load your Expenses')).toBeNull();
+
+  failing = false;
+  fireEvent.tap(await findByText('Could not load more Expenses. Tap to try again'));
+
+  expect(await findByText('Expense 21')).toBeInTheDocument();
+});
+
+test('a failing Categories request leaves the list working, and pulling down asks for them again', async () => {
+  let failing = true;
+  const { findByText, queryByText, container } = renderApp('/', (request) => {
+    if (request.url.includes('/categories')) return failing ? { status: 500 } : { body: [groceries] };
+    return { body: expensePage([expense({ description: 'Milk', category_id: groceries.id })]) };
+  });
+
+  expect(await findByText('Milk')).toBeInTheDocument();
+  expect(queryByText('Groceries')).toBeNull();
+
+  failing = false;
+  pullDown(container);
+
+  expect(await findByText('Groceries')).toBeInTheDocument();
+});
