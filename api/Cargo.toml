@@ -2,6 +2,7 @@
 name = "tesseract-finance"
 version = "0.1.0"
 edition = "2024"
+default-run = "tesseract-finance"
 
 [dependencies]
 axum = "0.8.9"

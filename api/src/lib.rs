@@ -58,6 +58,13 @@ pub use error::ApiError;
 )]
 struct ApiDoc;
 
+/// The OpenAPI document as pretty JSON, the same one the server serves at `/openapi.json`.
+pub fn openapi_json() -> String {
+    ApiDoc::openapi()
+        .to_pretty_json()
+        .expect("the OpenAPI document serializes")
+}
+
 /// What handlers share. Extract the parts with `State<PgPool>` or `State<Config>`.
 #[derive(Clone)]
 pub(crate) struct AppState {
