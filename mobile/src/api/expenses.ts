@@ -19,3 +19,10 @@ export const listTags = () => apiRequest<Tag[]>('/api/v1/tags');
 
 export const createExpense = (body: ExpenseCreate) =>
   apiRequest<Expense>('/api/v1/expenses', { method: 'POST', body });
+
+export type ExpensePatch = components['schemas']['ExpensePatch'];
+
+export const getExpense = (id: string) => apiRequest<Expense>(`/api/v1/expenses/${encodeURIComponent(id)}`);
+
+export const updateExpense = (id: string, body: ExpensePatch) =>
+  apiRequest<Expense>(`/api/v1/expenses/${encodeURIComponent(id)}`, { method: 'PATCH', body });

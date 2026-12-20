@@ -5,9 +5,17 @@ import { useNavigate } from 'react-router';
 import { PAGE_SIZE, listCategories, listExpenses } from '../api/expenses.js';
 import type { Expense } from '../api/expenses.js';
 
-function ExpenseRow({ expense, categoryName }: { expense: Expense; categoryName: string | undefined }) {
+function ExpenseRow({
+  expense,
+  categoryName,
+  onOpen,
+}: {
+  expense: Expense;
+  categoryName: string | undefined;
+  onOpen: () => void;
+}) {
   return (
-    <view className="flex flex-col px-4 py-3 border-b border-gray-200">
+    <view className="flex flex-col px-4 py-3 border-b border-gray-200" bindtap={onOpen}>
       <view className="flex flex-row justify-between">
         <text className="text-lg font-semibold text-gray-900">{`${expense.amount} ${expense.currency}`}</text>
         <text className="text-gray-500">{expense.date}</text>
@@ -78,6 +86,11 @@ export function ExpenseListScreen() {
     void navigate('/expenses/new');
   };
 
+  const openExpense = (id: string) => {
+    'background only';
+    void navigate(`/expenses/${id}`);
+  };
+
   if (expenses.isError) {
     return (
       <view className="flex flex-col items-center justify-center w-full h-full p-6 bg-white">
@@ -132,6 +145,7 @@ export function ExpenseListScreen() {
           <ExpenseRow
             key={expense.id}
             expense={expense}
+            onOpen={() => openExpense(expense.id)}
             categoryName={expense.category_id ? names.get(expense.category_id) : undefined}
           />
         ))}
